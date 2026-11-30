@@ -215,6 +215,16 @@ export function deploy(state: BlackIceState, ability: Ability, x: number, y: num
 
 const EFFECT_LIFE = 0.35;
 
+/** Seconds into a step at which a threat `distance` from the core touches it. */
+export function impactTime(distance: number, contact: number, speed: number): number {
+  return Math.max(0, distance - contact) / speed;
+}
+
+/** Whether a shield with `shieldLeft` seconds at the start of a step is still up `time` seconds in. */
+export function shieldedAt(shieldLeft: number, time: number): boolean {
+  return shieldLeft - time > 0;
+}
+
 /** Advances the run by `dt` seconds. `rng` returns numbers in [0, 1). */
 export function step(state: BlackIceState, dt: number, rng: () => number = Math.random): void {
   for (const effect of state.effects) effect.age += dt;
@@ -226,6 +236,9 @@ export function step(state: BlackIceState, dt: number, rng: () => number = Math.
   for (const ability of ABILITY_ORDER) {
     state.cooldowns[ability] = Math.max(0, state.cooldowns[ability] - dt);
   }
+  // Seconds of shield left when this step began. Threats reach the core
+  // partway through a step, so each impact checks the shield at its own instant.
+  const shieldAtStart = state.shield;
   state.shield = Math.max(0, state.shield - dt);
 
   state.nextSpawn -= dt;
@@ -243,9 +256,12 @@ export function step(state: BlackIceState, dt: number, rng: () => number = Math.
       enemy.x += ((CORE.x - enemy.x) / distance) * move;
       enemy.y += ((CORE.y - enemy.y) / distance) * move;
     }
-    if (distanceToCore(enemy) <= CORE.radius + radius) {
+    const contact = CORE.radius + radius;
+    if (distanceToCore(enemy) <= contact) {
       // A shielded impact breaks the threat without harm, but scores nothing.
-      if (state.shield <= 0) state.integrity = Math.max(0, state.integrity - hit);
+      if (!shieldedAt(shieldAtStart, impactTime(distance, contact, speed))) {
+        state.integrity = Math.max(0, state.integrity - hit);
+      }
       state.effects.push({ kind: 'impact', x: enemy.x, y: enemy.y, age: 0 });
     } else {
       remaining.push(enemy);

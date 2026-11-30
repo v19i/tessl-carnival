@@ -202,6 +202,62 @@ describe('black ice', () => {
       expect(state.integrity).toBe(MAX_INTEGRITY - ENEMIES.drone.damage);
     });
 
+    it('blocks a hit that lands before the shield expires within the same step', () => {
+      const state = playing();
+      state.integrity = ENEMIES.drone.damage;
+      state.shield = 0.03;
+      // One pixel out, a drone touches the core after about 0.011 s.
+      state.enemies.push(touching('drone'));
+      step(state, 0.05);
+      expect(state.shield).toBe(0);
+      expect(state.enemies).toHaveLength(0);
+      expect(state.integrity).toBe(ENEMIES.drone.damage);
+      expect(state.phase).toBe('playing');
+      expect(state.kills).toBe(0);
+    });
+
+    it('lets through a hit that lands after the shield expires within the same step', () => {
+      const state = playing();
+      state.shield = 0.03;
+      // 0.04 s away at drone speed, after the shield's 0.03 s run out.
+      state.enemies.push(
+        enemy(
+          'drone',
+          CORE.x + CORE.radius + ENEMIES.drone.radius + 0.04 * ENEMIES.drone.speed,
+          CORE.y,
+        ),
+      );
+      step(state, 0.05);
+      expect(state.enemies).toHaveLength(0);
+      expect(state.integrity).toBe(MAX_INTEGRITY - ENEMIES.drone.damage);
+    });
+
+    it('judges each of several hits in one step at its own instant', () => {
+      const state = playing();
+      state.integrity = ENEMIES.drone.damage + 5;
+      state.shield = 0.03;
+      const contact = CORE.x + CORE.radius + ENEMIES.drone.radius;
+      state.enemies.push(
+        enemy('drone', contact + 1, CORE.y),
+        enemy('drone', contact + 0.04 * ENEMIES.drone.speed, CORE.y + 1),
+        enemy('drone', contact + 10, CORE.y - 1),
+      );
+      step(state, 0.05);
+      // The first is blocked, the second lands after expiry, the third is
+      // still on its way.
+      expect(state.enemies).toHaveLength(1);
+      expect(state.integrity).toBe(5);
+      expect(state.phase).toBe('playing');
+      expect(takeFinalScore(state)).toBeUndefined();
+
+      step(state, 0.1);
+      expect(state.enemies).toHaveLength(0);
+      expect(state.integrity).toBe(0);
+      expect(state.phase).toBe('over');
+      expect(state.kills).toBe(0);
+      expect(takeFinalScore(state)).toBe(0);
+    });
+
     it('keeps the shield on cooldown after it expires', () => {
       const state = playing();
       deploy(state, 'shield', 0, 0);
