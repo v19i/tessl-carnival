@@ -48,8 +48,10 @@ Caught means a score of 0. An escape scores:
 | Each trace point unused | 5      |
 | Each decrypt left       | 10     |
 
-So a short, quiet route scores more than a long one, and a detour for data pays
-only if it costs less than 5 trace. Your score is saved to the carnival's score
+So a short, quiet route scores more than a long one. A detour that only grabs
+one data cache, and changes nothing else you score for, pays only if it costs
+less than 5 trace. Keys you keep (10 points each) or proxies you take along the
+way change that sum. Your score is saved to the carnival's score
 board once, when the round ends.
 
 ## Files

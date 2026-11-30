@@ -214,9 +214,37 @@ export function findRoute(network: Network, decrypts = START_DECRYPTS): number[]
 }
 
 /**
+ * The nodes of a direct corridor from the entry along its row to the right
+ * edge, down or up that edge past the core to the exit's row, and back along
+ * that row to the exit. It is at most 6 + 4 + 4 + 6 = 20 moves.
+ */
+function corridor(network: Network): number[] {
+  const row = (i: number) => Math.floor(i / COLS);
+  const path = [network.entry];
+  const step = (col: number, r: number) => {
+    const node = indexOf(col, r);
+    if (path[path.length - 1] !== node) path.push(node);
+  };
+  const entryRow = row(network.entry);
+  const coreRow = row(network.core);
+  const exitRow = row(network.exit);
+  const edge = COLS - 1;
+  for (let col = 1; col <= edge; col++) step(col, entryRow);
+  const towards = (from: number, to: number) => {
+    const dir = Math.sign(to - from);
+    for (let r = from + dir; dir !== 0 && r !== to + dir; r += dir) step(edge, r);
+  };
+  towards(entryRow, coreRow);
+  towards(coreRow, exitRow);
+  for (let col = edge - 1; col >= 0; col--) step(col, exitRow);
+  return path;
+}
+
+/**
  * A network that can be beaten with the starting decrypts and trace. If every
- * attempt falls short, the last one loses its ICE and traps, which leaves a
- * connected network with nothing in the way.
+ * random attempt falls short, the last one gets a direct corridor from the
+ * entry past the core to the exit, linked and cleared of ICE and traps, which
+ * always fits the trace budget.
  */
 export function generateNetwork(random: () => number = Math.random): Network {
   let network = roughNetwork(random);
@@ -224,11 +252,16 @@ export function generateNetwork(random: () => number = Math.random): Network {
     if (findRoute(network)) return network;
     network = roughNetwork(random);
   }
-  if (!findRoute(network)) {
-    for (const node of network.nodes) {
-      if (node.kind === 'ice' || node.kind === 'trap') node.kind = 'empty';
-    }
-  }
+  if (findRoute(network)) return network;
+
+  const path = corridor(network);
+  path.forEach((node, i) => {
+    if (i > 0) link(network.links, path[i - 1], node);
+    const kind = network.nodes[node].kind;
+    if (kind === 'ice' || kind === 'trap') network.nodes[node].kind = 'empty';
+  });
+  for (const neighbours of network.links) neighbours.sort((a, b) => a - b);
+  if (!findRoute(network)) throw new Error('The fallback corridor does not fit the trace budget.');
   return network;
 }
 

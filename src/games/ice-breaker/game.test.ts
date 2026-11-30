@@ -89,6 +89,63 @@ describe('ice breaker network', () => {
     }
   });
 
+  /** The trace a route costs if every ICE and trap on it costs its most. */
+  const worstTrace = (network: ReturnType<typeof generateNetwork>, route: number[]) =>
+    route.reduce((total, node) => {
+      const kind = network.nodes[node].kind;
+      const extra = kind === 'ice' ? ICE_TRACE : kind === 'trap' ? TRAP_TRACE : 0;
+      return total + MOVE_TRACE + extra;
+    }, 0);
+
+  /** Makers of random sources that make every attempt come out the same, or nearly. */
+  const adversarial: [string, () => () => number][] = [
+    ['always 0.99', () => () => 0.99],
+    ['always 0.999999', () => () => 0.999999],
+    ['always 0.5', () => () => 0.5],
+    ['always 0', () => () => 0],
+    [
+      'alternating 0 and 0.99',
+      () => {
+        let calls = 0;
+        return () => (calls++ % 2 === 0 ? 0 : 0.99);
+      },
+    ],
+    [
+      'cycling 0.25, 0.75, 0.99',
+      () => {
+        const values = [0.25, 0.75, 0.99];
+        let i = 0;
+        return () => values[i++ % values.length];
+      },
+    ],
+  ];
+
+  it.each(adversarial)('still generates a winnable network when the source is %s', (_, source) => {
+    const network = generateNetwork(source());
+    const route = findRoute(network);
+    expect(route).not.toBeNull();
+    expect(route).toContain(network.core);
+    expect(route?.at(-1)).toBe(network.exit);
+    expect(worstTrace(network, route ?? [])).toBeLessThan(MAX_TRACE);
+  });
+
+  it.each(adversarial)('wins by following the route when the source is %s', (_, source) => {
+    const state = createState(source());
+    const route = findRoute(state.network) ?? [];
+    for (const node of route) expect(move(state, node)).toBe('moved');
+    expect(state.phase).toBe('escaped');
+    expect(state.trace).toBeLessThan(MAX_TRACE);
+  });
+
+  it('falls back to a short corridor when every random attempt fails', () => {
+    // With a constant 0.99 every attempt is the same snaking tree, 62 moves
+    // from entry to core to exit, so only the fallback corridor can save it.
+    const network = generateNetwork(() => 0.99);
+    const route = findRoute(network) ?? [];
+    expect(route.length).toBeGreaterThan(0);
+    expect(route.length).toBeLessThanOrEqual(20);
+  });
+
   it('links only grid neighbours, both ways, and joins every node', () => {
     const { links } = generateNetwork(seeded(7));
     links.forEach((neighbours, a) => {
