@@ -3,8 +3,8 @@ import { theme } from '../carnival';
 const { colors } = theme;
 
 /**
- * The midway's night-street palette. The ink, neon reds, golds and cyans come
- * from the carnival theme; the smog, wet concrete, dark buildings and other
+ * The midway's night-street palette. The ink and the neons come from the
+ * carnival theme; the smog, wet concrete, dark buildings and other
  * scenery shades only the map uses live here.
  */
 export const palette = {
@@ -12,17 +12,17 @@ export const palette = {
   skyHigh: colors.background,
   smog: '#4a3a6e',
   smogShade: '#2f2450',
-  haze: '#ff4fd8',
+  haze: colors.neon,
   /** Laid over the whole street once it's drawn, so the evening reaches everything. */
   dusk: 'rgba(20, 10, 48, 0.4)',
   /** A lit bulb, and the soft light round it. */
   bulb: '#fff3b0',
   halo: 'rgba(255, 214, 120, 0.3)',
-  neonPink: '#ff4fd8',
-  neonBlue: '#5ef2ff',
-  neonGreen: '#7dffb0',
+  neonPink: colors.neon,
+  neonBlue: colors.accent,
+  neonGreen: colors.data,
   neonRed: colors.danger,
-  neonGold: colors.accent,
+  neonGold: colors.warning,
   /** A screen's soft glow. */
   glowBlue: 'rgba(94, 242, 255, 0.28)',
   glowPink: 'rgba(255, 79, 216, 0.28)',
@@ -52,7 +52,7 @@ export const palette = {
   redShade: '#b8283a',
   cream: colors.stripeB,
   creamShade: '#d8cfe8',
-  gold: colors.accent,
+  gold: colors.warning,
   goldShade: '#e0a91c',
   blue: '#2b6ccc',
   blueShade: '#1f4a90',
@@ -67,7 +67,6 @@ export const palette = {
   opening: '#120a26',
   closed: '#4a4566',
   closedShade: '#3a3552',
-  muted: colors.muted,
   white: '#ffffff',
 
   skins: ['#f1c27d', '#c68642', '#8d5524', '#e0ac69', '#ffdbac'],
@@ -75,5 +74,5 @@ export const palette = {
   shirts: ['#2a2a3e', '#3b2a4f', '#1f3a4a', colors.surface, '#4a2a3a', '#3a3a2a'],
   pants: ['#14101f', '#221a30', '#2a2a2a'],
   /** The colours neon signs, drones and cables blink in. */
-  neons: ['#ff4fd8', '#5ef2ff', colors.accent, '#7dffb0', colors.danger],
+  neons: [colors.neon, colors.accent, colors.warning, colors.data, colors.danger],
 } as const;

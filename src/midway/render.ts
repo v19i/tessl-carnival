@@ -1307,7 +1307,7 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
         name,
         60,
         16,
-        { board: palette.closed, edge: palette.closedShade, text: palette.muted },
+        { board: palette.closed, edge: palette.closedShade, text: palette.creamShade },
         glow,
       );
     }
