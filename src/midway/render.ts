@@ -210,6 +210,11 @@ function signBoard(
     ctx.lineWidth = 2;
     ctx.stroke();
   }
+  signText(ctx, text, width, height, colors.text);
+}
+
+/** A sign's text, shrunk to fit a board `width` by `height` centred on (0, 0). */
+function signText(ctx: Ctx, text: string, width: number, height: number, color: string) {
   ctx.font = canvasFont('small', 'bold');
   const fit = Math.min(
     (height * 0.62) / theme.font.small,
@@ -217,11 +222,115 @@ function signBoard(
   );
   ctx.save();
   ctx.scale(fit, fit);
-  ctx.fillStyle = colors.text;
+  ctx.fillStyle = color;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, 0, 1);
   ctx.restore();
+}
+
+/** A neon sign: glowing tubes on a dark board, centred on (0, 0). */
+function neonSign(ctx: Ctx, text: string, width: number, height: number) {
+  ctx.fillStyle = palette.woodDark;
+  ctx.beginPath();
+  ctx.roundRect(-width / 2 - 2, -height / 2 - 2, width + 4, height + 4, 4);
+  ctx.fill();
+  ctx.fillStyle = palette.ink;
+  ctx.beginPath();
+  ctx.roundRect(-width / 2, -height / 2, width, height, 3);
+  ctx.fill();
+  // Shadow blur is in device pixels, so scale it with the zoom.
+  const m = ctx.getTransform();
+  const blur = 4 * Math.hypot(m.a, m.b);
+  ctx.save();
+  ctx.shadowBlur = blur;
+  ctx.shadowColor = palette.neonBlue;
+  ctx.strokeStyle = palette.neonBlue;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(-width / 2 + 2, -height / 2 + 2, width - 4, height - 4, 2);
+  ctx.stroke();
+  ctx.shadowColor = palette.neonPink;
+  signText(ctx, text, width, height, palette.neonPink);
+  ctx.shadowBlur = blur / 4;
+  signText(ctx, text, width, height, palette.bulb);
+  ctx.restore();
+  lit(ctx, () => ctx.rect(-width / 2 - 6, -height / 2 - 6, width + 12, height + 12));
+}
+
+// ── Lights ────────────────────────────────────────────────────────────────
+
+/**
+ * This frame's lights. Each one traces the part of the canvas it lit, and may
+ * have a glow to paint again over the evening.
+ */
+const lights: { at: DOMMatrix; alpha: number; shape: () => void; glow?: () => void }[] = [];
+
+/** Records a light just painted, for drawEvening to bring back up through the dusk. */
+function lit(ctx: Ctx, shape: () => void, glow?: () => void) {
+  lights.push({ at: ctx.getTransform(), alpha: ctx.globalAlpha, shape, glow });
+}
+
+/** A light bulb with a soft glow round it. Unlit bulbs are drawn dim, with no glow. */
+function bulb(ctx: Ctx, x: number, y: number, r: number, on = true) {
+  if (!on) return oval(ctx, x, y, r, r, palette.goldShade);
+  const glow = () => oval(ctx, x, y, r * 2.6, r * 2.6, palette.halo);
+  glow();
+  oval(ctx, x, y, r, r, palette.bulb);
+  lit(
+    ctx,
+    () => {
+      ctx.moveTo(x + r, y);
+      ctx.ellipse(x, y, r, r, 0, 0, Math.PI * 2);
+    },
+    glow,
+  );
+}
+
+/** The frame as it was before the evening, so lit parts can be copied back. */
+let daylight: HTMLCanvasElement | undefined;
+
+/**
+ * Early evening over the whole midway: a dusk tint over everything drawn so
+ * far, then the lights brought back up. Each light's glow is painted over the
+ * tint, and the pixels each light lit are copied back from the frame before
+ * the tint. Those pixels already show whatever was drawn in front of a light,
+ * so a bulb behind something stays hidden.
+ */
+export function drawEvening(ctx: Ctx, width: number, height: number) {
+  daylight ??= document.createElement('canvas');
+  if (daylight.width !== width || daylight.height !== height) {
+    daylight.width = width;
+    daylight.height = height;
+  }
+  const before = daylight.getContext('2d');
+  before?.clearRect(0, 0, width, height);
+  before?.drawImage(ctx.canvas, 0, 0);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.fillStyle = palette.dusk;
+  ctx.fillRect(0, 0, width, height);
+  for (const light of lights) {
+    if (!light.glow) continue;
+    ctx.setTransform(light.at);
+    ctx.globalAlpha = light.alpha;
+    light.glow();
+  }
+  // A path keeps each point where the transform put it, so one clip covers
+  // every light.
+  ctx.beginPath();
+  for (const light of lights) {
+    ctx.setTransform(light.at);
+    light.shape();
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  if (before && lights.length) {
+    ctx.clip();
+    ctx.drawImage(daylight, 0, 0);
+  }
+  ctx.restore();
+  lights.length = 0;
 }
 
 // ── Ground ────────────────────────────────────────────────────────────────
@@ -536,7 +645,7 @@ function bigTop(ctx: Ctx, prop: Prop, t: number) {
   for (let i = 0; i < 9; i++) {
     const angle = 0.2 + (i / 8) * (Math.PI - 0.4);
     const p = rimPoint(c, 1.92, angle, 10);
-    oval(ctx, p[0], p[1], 1.4, 1.4, Math.sin(t * 4 + i) > 0 ? palette.gold : palette.cream);
+    bulb(ctx, p[0], p[1], 1.4, Math.sin(t * 4 + i) > -0.6);
   }
 }
 
@@ -638,6 +747,10 @@ function carousel(ctx: Ctx, prop: Prop, t: number) {
   dome(ctx, c, r * 1.15, roofZ, 26, RED, turn);
   scallopRing(ctx, c, r * 1.15, roofZ, 14, 4, [palette.red, palette.cream]);
   ringFlags(ctx, c, r * 1.05, roofZ - 6, t, 16);
+  for (let i = 0; i < 9; i++) {
+    const p = rimPoint(c, r * 1.15, 0.15 + (i / 8) * (Math.PI - 0.3), roofZ - 4);
+    bulb(ctx, p[0], p[1], 1.2, Math.sin(t * 3 - i) > -0.5);
+  }
   knob(ctx, c[0], c[1] - roofZ - 26);
   flag(ctx, c[0], c[1] - roofZ - 28, t, palette.gold);
 }
@@ -1330,6 +1443,11 @@ function ferrisWheel(ctx: Ctx, prop: Prop, t: number) {
     }
     ring(side, radius * 0.6, palette.gold, 4);
     ring(side, radius, side > 0 ? palette.blue : palette.blueShade, 4.5);
+    if (side > 0)
+      for (let i = 0; i < cars * 2; i++) {
+        const [lx, ly] = onWheel(side, turn + (i / (cars * 2)) * Math.PI * 2);
+        bulb(ctx, lx, ly, 1.3, Math.sin(t * 2 + i * 0.9) > -0.7);
+      }
   }
   stroke(ctx, [hubAt(-spread), hubAt(spread)], palette.woodDark, 4);
   const hub = hubAt(spread);
@@ -1533,12 +1651,8 @@ function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean
       glow,
     );
     if (open) {
-      for (let i = 0; i < 8; i++) {
-        ctx.fillStyle = Math.sin(t * 5 + i * 1.3) > -0.2 ? palette.gold : palette.goldShade;
-        ctx.beginPath();
-        ctx.arc(-28 + i * (56 / 7), -10, 1.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
+      for (let i = 0; i < 8; i++)
+        bulb(ctx, -28 + i * (56 / 7), -10, 1.2, Math.sin(t * 5 + i * 1.3) > -0.2);
     }
   });
 }
@@ -1667,17 +1781,9 @@ export function drawArch(ctx: Ctx, map: MidwayMap, t: number) {
     ctx.beginPath();
     ctx.ellipse(0, -10, 12, 9, 0, Math.PI, Math.PI * 2);
     ctx.fill();
-    signBoard(ctx, 'TESSL CARNIVAL', 92, 20, {
-      board: palette.wood,
-      edge: palette.woodDark,
-      text: palette.gold,
-    });
-    for (let i = 0; i < 14; i++) {
-      ctx.fillStyle = Math.sin(t * 5 - i * 0.8) > 0 ? palette.cream : palette.goldShade;
-      ctx.beginPath();
-      ctx.arc(-44 + i * (88 / 13), 13.5, 1.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    neonSign(ctx, 'TESSL CARNIVAL', 92, 20);
+    for (let i = 0; i < 14; i++)
+      bulb(ctx, -44 + i * (88 / 13), 13.5, 1.3, Math.sin(t * 5 - i * 0.8) > 0);
   });
   for (const px of [left, right]) {
     const top = at(px + 0.13, y - 0.02, ARCH_HEIGHT);
