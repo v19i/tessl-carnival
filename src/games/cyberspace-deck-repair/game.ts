@@ -545,6 +545,20 @@ function draw(ctx: CanvasRenderingContext2D, state: DeckRepairState, cursor: num
   }
 }
 
+const INTERACTIVE_TAGS = new Set(['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA']);
+
+/**
+ * Whether a key event came from a control that handles its own keys, such as the
+ * host page's Back link, so the game's shortcuts leave it alone.
+ */
+export function isInteractiveTarget(
+  target: { tagName?: string; isContentEditable?: boolean } | null,
+): boolean {
+  if (!target) return false;
+  if (target.isContentEditable) return true;
+  return typeof target.tagName === 'string' && INTERACTIVE_TAGS.has(target.tagName.toUpperCase());
+}
+
 export const cyberspaceDeckRepair: CarnivalGame = {
   id: 'cyberspace-deck-repair',
   name: 'Cyberspace Deck Repair',
@@ -577,6 +591,7 @@ export const cyberspaceDeckRepair: CarnivalGame = {
       }
     };
     const onKey = (event: KeyboardEvent) => {
+      if (isInteractiveTarget(event.target as HTMLElement | null)) return;
       const n = state.grid.size;
       const moves: Record<string, [number, number]> = {
         ArrowUp: [0, -1],

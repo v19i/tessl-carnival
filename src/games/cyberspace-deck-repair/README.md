@@ -6,7 +6,9 @@ from the source to every output terminal before the heat meter fills.
 ## How to play
 
 - Click a tile to turn it a quarter turn clockwise. Or use the arrow keys to pick
-  a tile (a dashed frame marks it) and press Space or Enter to turn it.
+  a tile (a dashed frame marks it) and press Space or Enter to turn it. The keys
+  leave focused links and buttons alone, so Tab to **Back to the midway** and
+  Enter still takes you back.
 - The **source** is the round tile with a lightning bolt. Each **output** is a
   square terminal: a flat line while it has no power, a tick once it does. Both
   have a double frame and never turn.

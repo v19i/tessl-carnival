@@ -12,6 +12,7 @@ import {
   createState,
   difficultyFor,
   generateBoard,
+  isInteractiveTarget,
   isSolved,
   poweredTiles,
   rotateMask,
@@ -256,5 +257,21 @@ describe('the board on screen', () => {
     expect(tileAt(state, 31, 31 + 110)).toBe(4);
     expect(tileAt(state, 10, 10)).toBe(-1);
     expect(tileAt(state, 600, 100)).toBe(-1);
+  });
+});
+
+describe('isInteractiveTarget', () => {
+  it('leaves keys on focused links, buttons, form fields and editable elements to them', () => {
+    for (const tagName of ['A', 'BUTTON', 'INPUT', 'SELECT', 'TEXTAREA', 'a']) {
+      expect(isInteractiveTarget({ tagName })).toBe(true);
+    }
+    expect(isInteractiveTarget({ tagName: 'DIV', isContentEditable: true })).toBe(true);
+  });
+
+  it('lets the game handle keys when the page or the canvas has focus', () => {
+    expect(isInteractiveTarget(null)).toBe(false);
+    expect(isInteractiveTarget({ tagName: 'BODY' })).toBe(false);
+    expect(isInteractiveTarget({ tagName: 'CANVAS', isContentEditable: false })).toBe(false);
+    expect(isInteractiveTarget({})).toBe(false);
   });
 });
