@@ -75,7 +75,7 @@ describe('layoutMidway', () => {
     }
   });
 
-  it('keeps the avenue clear from the gate to the big top', () => {
+  it('keeps the avenue clear from the gate to the bar', () => {
     const map = layoutMidway(['water-cannon']);
     for (let y = 6; y < map.height - 1; y++) {
       expect(isBlocked(map, map.avenueX, y)).toBe(false);
