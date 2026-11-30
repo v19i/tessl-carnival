@@ -546,9 +546,12 @@ function bar(ctx: Ctx, prop: Prop, t: number) {
     palette.metalShade,
     palette.metalDark,
   );
+  // Steam fades on top of whatever alpha the caller set, such as the fade
+  // for a prop in front of the player.
+  const alpha = ctx.globalAlpha;
   for (let i = 0; i < 3; i++) {
     const rise = (t * 0.4 + i / 3) % 1;
-    ctx.globalAlpha = 0.25 * (1 - rise);
+    ctx.globalAlpha = alpha * 0.25 * (1 - rise);
     oval(
       ctx,
       vent[0] + Math.sin(rise * 6 + i) * 3,
@@ -558,7 +561,7 @@ function bar(ctx: Ctx, prop: Prop, t: number) {
       palette.creamShade,
     );
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = alpha;
   onPlane(ctx, at(x + w / 2, y + d + 0.02, 26), () =>
     neonSign(ctx, 'CHATSUBO', 64, 14, palette.neonBlue, palette.neonPink),
   );
@@ -704,7 +707,7 @@ function adTower(ctx: Ctx, prop: Prop, t: number) {
     ctx.beginPath();
     ctx.rect(-width / 2, -height / 2, width, height);
     ctx.clip();
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha *= 0.5;
     for (let i = 0; i < 4; i++) {
       const slide = ((t * 18 + i * 31) % (width + 40)) - 40;
       ctx.fillStyle = palette.neons[i % palette.neons.length];
@@ -815,9 +818,10 @@ function noodleCart(ctx: Ctx, prop: Prop, t: number) {
     palette.metal,
     palette.metalShade,
   );
+  const alpha = ctx.globalAlpha;
   for (let i = 0; i < 3; i++) {
     const rise = (t * 0.6 + i / 3) % 1;
-    ctx.globalAlpha = 0.35 * (1 - rise);
+    ctx.globalAlpha = alpha * 0.35 * (1 - rise);
     oval(
       ctx,
       pot[0] + Math.sin(rise * 5 + i) * 2,
@@ -827,7 +831,7 @@ function noodleCart(ctx: Ctx, prop: Prop, t: number) {
       palette.cream,
     );
   }
-  ctx.globalAlpha = 1;
+  ctx.globalAlpha = alpha;
   // A canopy on two poles, with a lantern hanging from it.
   for (const px of [x + 0.04, x + w - 0.04]) {
     const p = at(px, y + d, 19);
