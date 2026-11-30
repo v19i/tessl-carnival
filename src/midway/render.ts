@@ -239,59 +239,95 @@ function neonSign(ctx: Ctx, text: string, width: number, height: number) {
   ctx.beginPath();
   ctx.roundRect(-width / 2, -height / 2, width, height, 3);
   ctx.fill();
-  lit(ctx, () => {
-    // Shadow blur is in device pixels, so scale it with the zoom.
-    const m = ctx.getTransform();
-    const blur = 4 * Math.hypot(m.a, m.b);
-    ctx.save();
-    ctx.shadowBlur = blur;
-    ctx.shadowColor = palette.neonBlue;
-    ctx.strokeStyle = palette.neonBlue;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.roundRect(-width / 2 + 2, -height / 2 + 2, width - 4, height - 4, 2);
-    ctx.stroke();
-    ctx.shadowColor = palette.neonPink;
-    signText(ctx, text, width, height, palette.neonPink);
-    ctx.shadowBlur = blur / 4;
-    signText(ctx, text, width, height, palette.bulb);
-    ctx.restore();
-  });
+  // Shadow blur is in device pixels, so scale it with the zoom.
+  const m = ctx.getTransform();
+  const blur = 4 * Math.hypot(m.a, m.b);
+  ctx.save();
+  ctx.shadowBlur = blur;
+  ctx.shadowColor = palette.neonBlue;
+  ctx.strokeStyle = palette.neonBlue;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.roundRect(-width / 2 + 2, -height / 2 + 2, width - 4, height - 4, 2);
+  ctx.stroke();
+  ctx.shadowColor = palette.neonPink;
+  signText(ctx, text, width, height, palette.neonPink);
+  ctx.shadowBlur = blur / 4;
+  signText(ctx, text, width, height, palette.bulb);
+  ctx.restore();
+  lit(ctx, () => ctx.rect(-width / 2 - 6, -height / 2 - 6, width + 12, height + 12));
 }
 
 // ── Lights ────────────────────────────────────────────────────────────────
 
-/** This frame's lights, painted again over the evening by drawEvening. */
-const lights: { at: DOMMatrix; alpha: number; paint: () => void }[] = [];
+/**
+ * This frame's lights. Each one traces the part of the canvas it lit, and may
+ * have a glow to paint again over the evening.
+ */
+const lights: { at: DOMMatrix; alpha: number; shape: () => void; glow?: () => void }[] = [];
 
-/** Paints a light now, and again once the evening is laid over the midway. */
-function lit(ctx: Ctx, paint: () => void) {
-  paint();
-  lights.push({ at: ctx.getTransform(), alpha: ctx.globalAlpha, paint });
+/** Records a light just painted, for drawEvening to bring back up through the dusk. */
+function lit(ctx: Ctx, shape: () => void, glow?: () => void) {
+  lights.push({ at: ctx.getTransform(), alpha: ctx.globalAlpha, shape, glow });
 }
 
 /** A light bulb with a soft glow round it. Unlit bulbs are drawn dim, with no glow. */
 function bulb(ctx: Ctx, x: number, y: number, r: number, on = true) {
   if (!on) return oval(ctx, x, y, r, r, palette.goldShade);
-  lit(ctx, () => {
-    oval(ctx, x, y, r * 2.6, r * 2.6, palette.halo);
-    oval(ctx, x, y, r, r, palette.bulb);
-  });
+  const glow = () => oval(ctx, x, y, r * 2.6, r * 2.6, palette.halo);
+  glow();
+  oval(ctx, x, y, r, r, palette.bulb);
+  lit(
+    ctx,
+    () => {
+      ctx.moveTo(x + r, y);
+      ctx.ellipse(x, y, r, r, 0, 0, Math.PI * 2);
+    },
+    glow,
+  );
 }
+
+/** The frame as it was before the evening, so lit parts can be copied back. */
+let daylight: HTMLCanvasElement | undefined;
 
 /**
  * Early evening over the whole midway: a dusk tint over everything drawn so
- * far, then every light painted this frame on top, so the lights shine.
+ * far, then the lights brought back up. Each light's glow is painted over the
+ * tint, and the pixels each light lit are copied back from the frame before
+ * the tint. Those pixels already show whatever was drawn in front of a light,
+ * so a bulb behind something stays hidden.
  */
 export function drawEvening(ctx: Ctx, width: number, height: number) {
+  daylight ??= document.createElement('canvas');
+  if (daylight.width !== width || daylight.height !== height) {
+    daylight.width = width;
+    daylight.height = height;
+  }
+  const before = daylight.getContext('2d');
+  before?.clearRect(0, 0, width, height);
+  before?.drawImage(ctx.canvas, 0, 0);
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = palette.dusk;
   ctx.fillRect(0, 0, width, height);
   for (const light of lights) {
+    if (!light.glow) continue;
     ctx.setTransform(light.at);
     ctx.globalAlpha = light.alpha;
-    light.paint();
+    light.glow();
+  }
+  // A path keeps each point where the transform put it, so one clip covers
+  // every light.
+  ctx.beginPath();
+  for (const light of lights) {
+    ctx.setTransform(light.at);
+    light.shape();
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  if (before && lights.length) {
+    ctx.clip();
+    ctx.drawImage(daylight, 0, 0);
   }
   ctx.restore();
   lights.length = 0;
