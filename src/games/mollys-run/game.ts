@@ -624,6 +624,25 @@ const KEYS: Record<string, keyof typeof DIRECTIONS> = {
 };
 const DIRECTIONS = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] } as const;
 
+/**
+ * Turns the movement keys held down (by `KeyboardEvent.code`) into an input.
+ * A direction counts once while any of its keys is held, so letting go of W
+ * keeps Molly moving up while ArrowUp is still down.
+ */
+export function heldInput(keys: Iterable<string>): Input {
+  const directions = new Set<keyof typeof DIRECTIONS>();
+  for (const key of keys) {
+    const direction = KEYS[key];
+    if (direction) directions.add(direction);
+  }
+  const input = { dx: 0, dy: 0 };
+  for (const direction of directions) {
+    input.dx += DIRECTIONS[direction][0];
+    input.dy += DIRECTIONS[direction][1];
+  }
+  return input;
+}
+
 export const mollysRun: CarnivalGame = {
   id: 'mollys-run',
   name: "Molly's Run",
@@ -636,16 +655,15 @@ export const mollysRun: CarnivalGame = {
     canvas.height = HEIGHT;
 
     let state = createState();
-    const held = new Set<keyof typeof DIRECTIONS>();
+    const held = new Set<string>();
 
     const advance = () => {
       if (state.phase === 'briefing') begin(state);
       else if (state.phase === 'over') state = restart();
     };
     const onKeyDown = (event: KeyboardEvent) => {
-      const direction = KEYS[event.code];
-      if (direction) {
-        held.add(direction);
+      if (KEYS[event.code]) {
+        held.add(event.code);
         event.preventDefault();
       } else if (event.code === 'Enter') {
         advance();
@@ -657,8 +675,7 @@ export const mollysRun: CarnivalGame = {
       }
     };
     const onKeyUp = (event: KeyboardEvent) => {
-      const direction = KEYS[event.code];
-      if (direction) held.delete(direction);
+      held.delete(event.code);
     };
     const onBlur = () => held.clear();
     const onDown = () => advance();
@@ -673,12 +690,7 @@ export const mollysRun: CarnivalGame = {
       // Cap the step so a background tab doesn't teleport everything.
       const dt = Math.min((time - last) / 1000, 0.05);
       last = time;
-      const input = { dx: 0, dy: 0 };
-      for (const direction of held) {
-        input.dx += DIRECTIONS[direction][0];
-        input.dy += DIRECTIONS[direction][1];
-      }
-      step(state, input, dt);
+      step(state, heldInput(held), dt);
       reportScore(state, (score) => recordScore(mollysRun.id, score));
       draw(ctx, state);
       frame = requestAnimationFrame(loop);

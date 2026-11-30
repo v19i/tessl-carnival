@@ -33,7 +33,8 @@ cartridge from the vault and reach the exit without being seen.
   clock runs out.
 
 There is no combat. A route that never gets seen exists: wait for the corridor
-guard to walk east, slip into the vault behind him, and head back west along the
+guard to walk east, slip into the vault behind him, wait a moment for the
+corridor camera to sweep away from the vault door, then head back west along the
 corridor to the exit.
 
 ## Scoring
@@ -57,5 +58,5 @@ once, when the run ends.
   `reportScore`, `restart`) and the `mollysRun` entry, the default export the
   midway finds.
 - `game.test.ts`: tests for the game logic, including a full run that escapes
-  without ever being seen.
+  without being seen on any step, and holding two keys for one direction.
 - `README.md`: this file.

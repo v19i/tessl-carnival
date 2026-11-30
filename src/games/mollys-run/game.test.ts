@@ -25,6 +25,7 @@ import {
   canSee,
   createState,
   hasLineOfSight,
+  heldInput,
   isWall,
   moveGuard,
   movePlayer,
@@ -55,15 +56,21 @@ function sentry(at: Point, facing: number): Guard {
   return { ...at, route: [at, at], next: 1, wait: 0, facing };
 }
 
-function run(state: MollysRunState, seconds: number, input = still) {
-  for (let t = 0; t < seconds - 1e-9; t += DT) step(state, input, DT);
+function run(state: MollysRunState, seconds: number, input = still, onStep = () => {}) {
+  for (let t = 0; t < seconds - 1e-9; t += DT) {
+    step(state, input, DT);
+    onStep();
+  }
 }
 
-/** Walks from tile to tile in straight lines; a number waits that many seconds. */
-function walk(state: MollysRunState, route: ([number, number] | number)[]) {
+/**
+ * Walks from tile to tile in straight lines; a number waits that many seconds.
+ * `onStep` runs after every step, moving or waiting.
+ */
+function walk(state: MollysRunState, route: ([number, number] | number)[], onStep = () => {}) {
   for (const leg of route) {
     if (typeof leg === 'number') {
-      run(state, leg);
+      run(state, leg, still, onStep);
       continue;
     }
     const target = tileCenter(...leg);
@@ -76,6 +83,7 @@ function walk(state: MollysRunState, route: ([number, number] | number)[]) {
         dy: Math.abs(dy) > 1 ? Math.sign(dy) : 0,
       };
       step(state, input, DT);
+      onStep();
     }
   }
 }
@@ -393,20 +401,45 @@ describe("Molly's Run", () => {
     });
   });
 
+  describe('keyboard input', () => {
+    it('keeps a direction while any of its keys is held', () => {
+      const held = new Set(['ArrowUp', 'KeyW']);
+      expect(heldInput(held)).toEqual({ dx: 0, dy: -1 });
+      held.delete('KeyW');
+      expect(heldInput(held)).toEqual({ dx: 0, dy: -1 });
+      held.delete('ArrowUp');
+      expect(heldInput(held)).toEqual({ dx: 0, dy: 0 });
+    });
+
+    it('combines directions and ignores other keys', () => {
+      expect(heldInput(['KeyD', 'ArrowDown', 'KeyQ'])).toEqual({ dx: 1, dy: 1 });
+      expect(heldInput(['ArrowLeft', 'KeyD'])).toEqual({ dx: 0, dy: 0 });
+    });
+  });
+
   it('can be finished without being seen at all', () => {
     const state = restart();
-    walk(state, [
-      2, // let the corridor guard walk away east
-      [3, 1],
-      [3, 4],
-      [7, 4],
-      [7, 7],
-      [9, 7],
-      [9, 4], // the vault
-      [9, 7],
-      [1, 7],
-      [1, 12], // the exit
-    ]);
+    let seenSteps = 0;
+    walk(
+      state,
+      [
+        2, // let the corridor guard walk away east
+        [3, 1],
+        [3, 4],
+        [7, 4],
+        [7, 7],
+        [9, 7],
+        [9, 4], // the vault
+        1.5, // let the corridor camera sweep away from the vault door
+        [9, 7],
+        [1, 7],
+        [1, 12], // the exit
+      ],
+      () => {
+        if (state.seen) seenSteps += 1;
+      },
+    );
+    expect(seenSteps).toBe(0);
     expect(state.outcome).toBe('escaped');
     expect(state.alert).toBe(0);
     expect(state.hasCartridge).toBe(true);
