@@ -7,17 +7,20 @@ import {
   LEVEL_EVERY,
   MAX_INTEGRITY,
   MAX_LEVEL,
+  RELEASE_BUTTON,
   accuracyBonus,
   begin,
   chooseTarget,
   claimFinalScore,
   createState,
   enemySpeed,
+  hitsReleaseButton,
   levelFor,
   maxTier,
   multiplier,
   pickCommand,
   releaseTarget,
+  restart,
   spawnInterval,
   step,
   typeChar,
@@ -119,6 +122,15 @@ describe('console cowboy', () => {
       expect(state.targetId).toBeNull();
       expect(state.enemies.every((e) => e.typed === 0)).toBe(true);
       expect(state.errors).toBe(0);
+    });
+
+    it('puts the Release target button where taps can find it', () => {
+      const b = RELEASE_BUTTON;
+      expect(hitsReleaseButton(b.x + b.width / 2, b.y + b.height / 2)).toBe(true);
+      expect(hitsReleaseButton(b.x, b.y)).toBe(true);
+      expect(hitsReleaseButton(b.x - 1, b.y + 1)).toBe(false);
+      expect(hitsReleaseButton(b.x + 1, b.y + b.height + 1)).toBe(false);
+      expect(hitsReleaseButton(DECK.x, DECK.y)).toBe(false);
     });
   });
 
@@ -241,11 +253,51 @@ describe('console cowboy', () => {
       expect(claimFinalScore(state)).toBeUndefined();
     });
 
-    it('starts a fresh round on restart', () => {
-      const state = createState();
-      expect(state.claimed).toBe(false);
-      expect(state.score).toBe(0);
-      expect(state.enemies).toHaveLength(0);
+    it('starts a fresh round on restart, with its score not yet claimed', () => {
+      const rng = () => 0.5;
+      const state = createState(rng);
+      begin(state);
+      state.enemies = [enemy('ping', 100)];
+      typeAll(state, 'ping');
+      state.destroyed = LEVEL_EVERY;
+      state.level = 2;
+      state.enemies = [enemy('echo', DECK.y)];
+      state.integrity = 1;
+      step(state, 0.01);
+      expect(state.phase).toBe('over');
+      expect(claimFinalScore(state)).toBe(state.score);
+      expect(state.score).toBeGreaterThan(0);
+
+      const next = restart(state);
+      expect(next).not.toBe(state);
+      expect(next.phase).toBe('playing');
+      expect(next.claimed).toBe(false);
+      expect(next.score).toBe(0);
+      expect(next.bonus).toBe(0);
+      expect(next.streak).toBe(0);
+      expect(next.correct).toBe(0);
+      expect(next.errors).toBe(0);
+      expect(next.destroyed).toBe(0);
+      expect(next.level).toBe(1);
+      expect(next.integrity).toBe(MAX_INTEGRITY);
+      expect(next.enemies).toHaveLength(0);
+      expect(next.targetId).toBeNull();
+      expect(next.rng).toBe(rng);
+
+      next.enemies = [enemy('echo', DECK.y)];
+      next.integrity = 1;
+      step(next, 0.01);
+      expect(claimFinalScore(next)).toBe(0);
+      expect(claimFinalScore(next)).toBeUndefined();
+    });
+
+    it('leaves a round that has not ended alone on restart', () => {
+      const ready = createState();
+      expect(restart(ready)).toBe(ready);
+      const live = playing(enemy('ping', 100));
+      typeChar(live, 'p');
+      expect(restart(live)).toBe(live);
+      expect(live.enemies[0].typed).toBe(1);
     });
   });
 

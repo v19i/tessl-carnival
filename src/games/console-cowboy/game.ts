@@ -11,6 +11,8 @@ export const MAX_LEVEL = 10;
 export const LEVEL_EVERY = 6;
 /** Characters a command can contain. Anything else typed is ignored. */
 export const ALPHABET = /^[a-z.-]$/;
+/** The on-screen button that drops the lock, for keyboards without Backspace. */
+export const RELEASE_BUTTON = { x: WIDTH - 170, y: 8, width: 160, height: 34 } as const;
 
 /**
  * Fictional, harmless commands, from short to long. Later levels draw from the
@@ -92,6 +94,23 @@ export function createState(rng: () => number = Math.random): ConsoleCowboyState
 /** Leaves the intro screen and starts the round. */
 export function begin(state: ConsoleCowboyState): void {
   if (state.phase === 'ready') state.phase = 'playing';
+}
+
+/**
+ * Replaces a finished round with a fresh one that starts straight away, and
+ * leaves a round in any other phase alone.
+ */
+export function restart(state: ConsoleCowboyState): ConsoleCowboyState {
+  if (state.phase !== 'over') return state;
+  const next = createState(state.rng);
+  begin(next);
+  return next;
+}
+
+/** Whether a point on the canvas is on the Release target button. */
+export function hitsReleaseButton(x: number, y: number): boolean {
+  const b = RELEASE_BUTTON;
+  return x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
 }
 
 export function levelFor(destroyed: number): number {
@@ -418,14 +437,29 @@ function draw(ctx: CanvasRenderingContext2D, state: ConsoleCowboyState) {
     ctx.font = canvasFont('small');
     ctx.fillStyle = colors.muted;
     ctx.textAlign = 'left';
-    ctx.fillText('Type a command to lock on. Backspace drops the lock.', 12, 22);
+    ctx.fillText('Type a command to lock on. Backspace or Release target drops the lock.', 12, 22);
+
+    const b = RELEASE_BUTTON;
+    ctx.globalAlpha = target ? 1 : 0.5;
+    ctx.fillStyle = colors.surface;
+    ctx.fillRect(b.x, b.y, b.width, b.height);
+    ctx.strokeStyle = colors.accent;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(b.x, b.y, b.width, b.height);
+    ctx.fillStyle = colors.accent;
+    ctx.font = canvasFont('body', 'bold');
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('Release target', b.x + b.width / 2, b.y + b.height / 2);
+    ctx.textBaseline = 'alphabetic';
+    ctx.globalAlpha = 1;
   }
 
   if (state.phase === 'ready') {
     drawOverlay(ctx, 'Console Cowboy', [
       'ICE is closing on your deck. Type the command under a construct to destroy it.',
       'Your first key locks onto the closest construct starting with that letter.',
-      'Backspace drops the lock. Wrong keys break your streak.',
+      'Backspace or Release target drops the lock. Wrong keys break your streak.',
       'Five breaches and you flatline. On a touch screen, tap to open the keyboard.',
       'Press Enter or tap to jack in.',
     ]);
@@ -472,12 +506,8 @@ export const consoleCowboy: CarnivalGame = {
     canvas.after(input);
 
     const startOrRestart = () => {
-      if (state.phase === 'over') {
-        state = createState();
-        begin(state);
-      } else {
-        begin(state);
-      }
+      state = restart(state);
+      begin(state);
     };
 
     const onKeyDown = (event: KeyboardEvent) => {
@@ -501,8 +531,15 @@ export const consoleCowboy: CarnivalGame = {
       for (const char of input.value) typeChar(state, char);
       input.value = '';
     };
-    const onDown = () => {
-      if (state.phase !== 'playing') startOrRestart();
+    const onDown = (event: PointerEvent) => {
+      if (state.phase !== 'playing') {
+        startOrRestart();
+      } else {
+        const rect = canvas.getBoundingClientRect();
+        const x = ((event.clientX - rect.left) * WIDTH) / rect.width;
+        const y = ((event.clientY - rect.top) * HEIGHT) / rect.height;
+        if (hitsReleaseButton(x, y)) releaseTarget(state);
+      }
       input.focus({ preventScroll: true });
     };
     window.addEventListener('keydown', onKeyDown);

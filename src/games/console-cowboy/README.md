@@ -11,8 +11,9 @@ breaches your deck. The commands are made up and do nothing outside the game.
   construct whose command starts with that letter. When several share that
   letter, it locks onto the one closest to your deck, and on a tie, the oldest.
   Every key after that goes to the locked construct until it's destroyed.
-- Backspace drops the lock and clears that construct's progress, so your next
-  key can pick another.
+- Backspace, or the Release target button in the top right corner, drops the
+  lock and clears that construct's progress, so your next key can pick another.
+  The button is there for touch keyboards that don't send Backspace.
 - A wrong key is an error. It breaks your streak, and the lock stays where it was.
   Keys that can't appear in a command, such as space or digits, are ignored, and
   so are keys while nothing is on screen.
@@ -42,8 +43,8 @@ when the round ends.
 
 ## Files
 
-- `game.ts`: the game logic (`createState`, `begin`, `typeChar`, `releaseTarget`,
-  `step`, `chooseTarget`, `claimFinalScore` and the difficulty and scoring
-  functions), the command list, and the `consoleCowboy` entry, the default export
-  the midway finds.
+- `game.ts`: the game logic (`createState`, `begin`, `restart`, `typeChar`,
+  `releaseTarget`, `hitsReleaseButton`, `step`, `chooseTarget`, `claimFinalScore`
+  and the difficulty and scoring functions), the command list, and the
+  `consoleCowboy` entry, the default export the midway finds.
 - `game.test.ts`: tests for the game logic.
