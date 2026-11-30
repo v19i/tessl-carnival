@@ -54,12 +54,15 @@ Each dock scores up to 300 points, 100 for each of:
 Your score is the total of every port you docked. It is saved to the carnival's
 score board once, when the round ends: after the last port, or after a crash.
 
-The physics runs in fixed steps of 1/240 of a second, so the shuttle flies the
-same way at any frame rate.
+The physics runs in fixed steps of 1/240 of a second, so the same game time
+gives the same flight at any frame rate. Each frame hands the physics at most
+50 ms, on purpose, so the shuttle doesn't jump after a stall or a background
+tab. Below 20 frames a second the game runs slower than the clock, and the
+90 second limit on a port stretches with it.
 
 ## Files
 
 - `game.ts`: the game logic (`createState`, `step`, `readDock`, `checkDock`,
-  `scoreDock`, `nextPort`, `takeFinalScore`, `buttonAt`), the levels, and the
+  `scoreDock`, `nextPort`, `takeFinalScore`, `buttonAt`, `keyboardInput`), the levels, and the
   `freesideDocking` entry, the default export the midway finds.
 - `game.test.ts`: tests for the game logic.

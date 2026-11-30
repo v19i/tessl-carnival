@@ -611,14 +611,25 @@ function draw(ctx: CanvasRenderingContext2D, state: FreesideState, held: Input) 
   }
 }
 
-const KEYS: Record<string, Button> = {
-  arrowleft: 'left',
-  a: 'left',
-  arrowright: 'right',
-  d: 'right',
-  arrowup: 'thrust',
-  w: 'thrust',
+/** Keyboard controls by `KeyboardEvent.code`, so each physical key is held on its own. */
+export const KEYS: Record<string, Button> = {
+  ArrowLeft: 'left',
+  KeyA: 'left',
+  ArrowRight: 'right',
+  KeyD: 'right',
+  ArrowUp: 'thrust',
+  KeyW: 'thrust',
 };
+
+/** The controls the held keys press: an action stays on while any of its keys is held. */
+export function keyboardInput(held: ReadonlySet<string>): Input {
+  const input: Input = { ...NO_INPUT };
+  for (const code of held) {
+    const button = KEYS[code];
+    if (button) input[button] = true;
+  }
+  return input;
+}
 
 export const freesideDocking: CarnivalGame = {
   id: 'freeside-docking',
@@ -634,9 +645,10 @@ export const freesideDocking: CarnivalGame = {
     canvas.style.touchAction = 'none';
 
     let state = createState();
-    const keys: Input = { ...NO_INPUT };
+    const heldKeys = new Set<string>();
     const pointers = new Map<number, Button>();
     const input = (): Input => {
+      const keys = keyboardInput(heldKeys);
       const held = [...pointers.values()];
       return {
         left: keys.left || held.includes('left'),
@@ -655,17 +667,14 @@ export const freesideDocking: CarnivalGame = {
       if (key === ' ' || key === 'enter') {
         event.preventDefault();
         if (!event.repeat) advance();
-      } else if (KEYS[key]) {
+      } else if (KEYS[event.code]) {
         event.preventDefault();
-        keys[KEYS[key]] = true;
+        heldKeys.add(event.code);
       }
     };
-    const onKeyUp = (event: KeyboardEvent) => {
-      const button = KEYS[event.key.toLowerCase()];
-      if (button) keys[button] = false;
-    };
+    const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
     const onBlur = () => {
-      Object.assign(keys, NO_INPUT);
+      heldKeys.clear();
       pointers.clear();
     };
 
@@ -722,6 +731,8 @@ export const freesideDocking: CarnivalGame = {
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.style.touchAction = touchAction;
+      heldKeys.clear();
+      pointers.clear();
     };
   },
 };

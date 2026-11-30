@@ -10,6 +10,7 @@ import freesideDocking, {
   TOLERANCE,
   buttonAt,
   createState,
+  keyboardInput,
   nextPort,
   readDock,
   scoreDock,
@@ -238,5 +239,26 @@ describe('freeside docking', () => {
       step(state, 0.1, NO_INPUT);
       expect(state.phase, level.name).toBe('flying');
     }
+  });
+
+  it('keeps an action on while any of its keys is held', () => {
+    const held = new Set<string>();
+    held.add('KeyW');
+    expect(keyboardInput(held)).toEqual(THRUST);
+    held.add('ArrowUp');
+    expect(keyboardInput(held)).toEqual(THRUST);
+    held.delete('ArrowUp');
+    expect(keyboardInput(held)).toEqual(THRUST);
+    held.delete('KeyW');
+    expect(keyboardInput(held)).toEqual(NO_INPUT);
+  });
+
+  it('reads every action from the held keys and ignores other keys', () => {
+    expect(keyboardInput(new Set(['KeyA', 'ArrowRight', 'ArrowUp', 'KeyQ']))).toEqual({
+      left: true,
+      right: true,
+      thrust: true,
+    });
+    expect(keyboardInput(new Set(['KeyQ', 'Space']))).toEqual(NO_INPUT);
   });
 });
