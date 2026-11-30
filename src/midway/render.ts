@@ -13,8 +13,9 @@ import {
 } from './world';
 
 /**
- * Flat, isometric vector drawing for the midway, in world pixels. The caller
- * sets up the canvas transform for the camera and zoom.
+ * Flat, isometric vector drawing for the midway, in world pixels: a wet,
+ * neon-lit black-market street at night. The caller sets up the canvas
+ * transform for the camera and zoom.
  */
 
 type Ctx = CanvasRenderingContext2D;
@@ -25,10 +26,6 @@ function at(x: number, y: number, z = 0): Pt {
   const s = toScreen(x, y);
   return [s.x, s.y - z];
 }
-
-/** Screen size of a one-tile radius circle lying on the ground. */
-const ISO_RX = 16 * Math.SQRT2;
-const ISO_RY = 8 * Math.SQRT2;
 
 function poly(ctx: Ctx, points: readonly Pt[], color: string) {
   ctx.fillStyle = color;
@@ -91,92 +88,6 @@ function box(
   );
 }
 
-/** A vertical wall from one ground point to another, in alternating colour strips. */
-function stripedWall(
-  ctx: Ctx,
-  a: Point,
-  b: Point,
-  z: number,
-  h: number,
-  strips: number,
-  colors: readonly string[],
-) {
-  for (let i = 0; i < strips; i++) {
-    const s0 = i / strips;
-    const s1 = (i + 1) / strips;
-    const x0 = lerp(a.x, b.x, s0);
-    const y0 = lerp(a.y, b.y, s0);
-    const x1 = lerp(a.x, b.x, s1);
-    const y1 = lerp(a.y, b.y, s1);
-    poly(
-      ctx,
-      [at(x0, y0, z), at(x1, y1, z), at(x1, y1, z + h), at(x0, y0, z + h)],
-      colors[i % colors.length],
-    );
-  }
-}
-
-/** A scalloped trim hanging from an edge. */
-function scallops(
-  ctx: Ctx,
-  a: Point,
-  b: Point,
-  z: number,
-  count: number,
-  depth: number,
-  colors: readonly string[],
-) {
-  for (let i = 0; i < count; i++) {
-    const p0 = at(lerp(a.x, b.x, i / count), lerp(a.y, b.y, i / count), z);
-    const p1 = at(lerp(a.x, b.x, (i + 1) / count), lerp(a.y, b.y, (i + 1) / count), z);
-    ctx.fillStyle = colors[i % colors.length];
-    ctx.beginPath();
-    ctx.moveTo(p0[0], p0[1]);
-    ctx.quadraticCurveTo((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2 + depth * 2, p1[0], p1[1]);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-/** Little triangular flags hanging along a line of screen points. */
-function flags(ctx: Ctx, points: readonly Pt[], t: number, size = 5, phase = 0) {
-  let n = 0;
-  for (let i = 0; i < points.length - 1; i++) {
-    const [x0, y0] = points[i];
-    const [x1, y1] = points[i + 1];
-    const flutter = Math.sin(t * 4 + i * 0.9 + phase) * 1.2;
-    ctx.fillStyle = palette.bunting[n++ % palette.bunting.length];
-    ctx.beginPath();
-    ctx.moveTo(x0, y0);
-    ctx.lineTo(x1, y1);
-    ctx.lineTo((x0 + x1) / 2 + flutter, (y0 + y1) / 2 + size * 1.4);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function flag(ctx: Ctx, x: number, y: number, t: number, color: string, size = 1) {
-  stroke(
-    ctx,
-    [
-      [x, y],
-      [x, y - 14 * size],
-    ],
-    palette.metalShade,
-    1.2,
-  );
-  const wave = Math.sin(t * 5 + x * 0.1) * 1.5 * size;
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(x, y - 14 * size);
-  ctx.quadraticCurveTo(x + 6 * size, y - 16 * size + wave, x + 12 * size, y - 14 * size);
-  ctx.lineTo(x + 9 * size, y - 11 * size + wave * 0.5);
-  ctx.lineTo(x + 12 * size, y - 8 * size);
-  ctx.quadraticCurveTo(x + 6 * size, y - 10 * size + wave, x, y - 8 * size);
-  ctx.closePath();
-  ctx.fill();
-}
-
 /**
  * Draws on a vertical plane facing down-left (parallel to the x axis), so
  * signs and wheels sit in the scene. Local x runs along the plane, local y down.
@@ -188,7 +99,15 @@ function onPlane(ctx: Ctx, origin: Pt, paint: () => void) {
   ctx.restore();
 }
 
-/** A wooden sign with text, in plane-local coordinates centred on (0, 0). */
+/** Like onPlane, on a vertical plane facing down-right (parallel to the y axis). */
+function onSide(ctx: Ctx, origin: Pt, paint: () => void) {
+  ctx.save();
+  ctx.transform(0.894, -0.447, 0, 1, origin[0], origin[1]);
+  paint();
+  ctx.restore();
+}
+
+/** A plain sign board with text, in plane-local coordinates centred on (0, 0). */
 function signBoard(
   ctx: Ctx,
   text: string,
@@ -229,9 +148,21 @@ function signText(ctx: Ctx, text: string, width: number, height: number, color: 
   ctx.restore();
 }
 
-/** A neon sign: glowing tubes on a dark board, centred on (0, 0). */
-function neonSign(ctx: Ctx, text: string, width: number, height: number) {
-  ctx.fillStyle = palette.woodDark;
+/**
+ * A neon sign: glowing tubes on a dark board, centred on (0, 0). `tube` is the
+ * colour the text glows in and `frame` the colour of the tube round the edge.
+ * With `glow`, a gold outline marks it as the one in reach.
+ */
+function neonSign(
+  ctx: Ctx,
+  text: string,
+  width: number,
+  height: number,
+  tube: string = palette.neonPink,
+  frame: string = palette.neonBlue,
+  glow = false,
+) {
+  ctx.fillStyle = glow ? palette.gold : palette.metalDark;
   ctx.beginPath();
   ctx.roundRect(-width / 2 - 2, -height / 2 - 2, width + 4, height + 4, 4);
   ctx.fill();
@@ -244,14 +175,14 @@ function neonSign(ctx: Ctx, text: string, width: number, height: number) {
   const blur = 4 * Math.hypot(m.a, m.b);
   ctx.save();
   ctx.shadowBlur = blur;
-  ctx.shadowColor = palette.neonBlue;
-  ctx.strokeStyle = palette.neonBlue;
+  ctx.shadowColor = frame;
+  ctx.strokeStyle = frame;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.roundRect(-width / 2 + 2, -height / 2 + 2, width - 4, height - 4, 2);
   ctx.stroke();
-  ctx.shadowColor = palette.neonPink;
-  signText(ctx, text, width, height, palette.neonPink);
+  ctx.shadowColor = tube;
+  signText(ctx, text, width, height, tube);
   ctx.shadowBlur = blur / 4;
   signText(ctx, text, width, height, palette.bulb);
   ctx.restore();
@@ -291,7 +222,7 @@ function bulb(ctx: Ctx, x: number, y: number, r: number, on = true) {
 let daylight: HTMLCanvasElement | undefined;
 
 /**
- * Early evening over the whole midway: a dusk tint over everything drawn so
+ * Night over the whole street: a dusk tint over everything drawn so
  * far, then the lights brought back up. Each light's glow is painted over the
  * tint, and the pixels each light lit are copied back from the frame before
  * the tint. Those pixels already show whatever was drawn in front of a light,
@@ -335,7 +266,7 @@ export function drawEvening(ctx: Ctx, width: number, height: number) {
 
 // ── Ground ────────────────────────────────────────────────────────────────
 
-/** The world-pixel height of the horizon; the field runs off to it. */
+/** The world-pixel height of the horizon; the city runs off to it. */
 export const HORIZON = -24;
 
 function hash(x: number, y: number, salt = 0): number {
@@ -353,22 +284,59 @@ function rectPoints(r: Rect, lift = 0): Pt[] {
   ];
 }
 
+/** Adds a closed outline to the current path, for lights that light a shape. */
+function trace(ctx: Ctx, points: readonly Pt[]) {
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.closePath();
+}
+
+/**
+ * A patch of a vertical face running from ground point `a` to `b`: from `s0`
+ * to `s1` of the way along it, and from `z0` to `z1` pixels up.
+ */
+function faceQuad(a: Point, b: Point, s0: number, s1: number, z0: number, z1: number): Pt[] {
+  const p = (s: number, z: number) => at(lerp(a.x, b.x, s), lerp(a.y, b.y, s), z);
+  return [p(s0, z0), p(s1, z0), p(s1, z1), p(s0, z1)];
+}
+
+/** A small coloured light with a glow round it, like a beacon or a lantern. */
+function neonDot(ctx: Ctx, x: number, y: number, r: number, color: string, on = true) {
+  if (!on) return oval(ctx, x, y, r, r, palette.metalDark);
+  const glow = () => {
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * 0.3;
+    oval(ctx, x, y, r * 2.8, r * 2.8, color);
+    ctx.globalAlpha = alpha;
+  };
+  glow();
+  oval(ctx, x, y, r, r, color);
+  lit(
+    ctx,
+    () => {
+      ctx.moveTo(x + r, y);
+      ctx.ellipse(x, y, r, r, 0, 0, Math.PI * 2);
+    },
+    glow,
+  );
+}
+
 /** The world-pixel box the pre-drawn ground layer covers. */
 export function groundBounds(map: MidwayMap): Box {
   return {
     left: -map.height * 16 - 64,
     right: map.width * 16 + 64,
-    top: -64,
+    top: -150,
     bottom: (map.width + map.height) * 8 + 4,
   };
 }
 
-/** The open field round the midway, filling the view from the horizon down. */
+/** The dark city round the street, filling the view from the horizon down. */
 export function drawField(ctx: Ctx, view: Box) {
   ctx.fillStyle = palette.haze;
-  ctx.fillRect(view.left, HORIZON, view.right - view.left, 6);
-  ctx.fillStyle = palette.grass;
-  ctx.fillRect(view.left, HORIZON + 6, view.right - view.left, Math.max(0, view.bottom - HORIZON));
+  ctx.fillRect(view.left, HORIZON, view.right - view.left, 2);
+  ctx.fillStyle = palette.concreteEdge;
+  ctx.fillRect(view.left, HORIZON + 2, view.right - view.left, Math.max(0, view.bottom - HORIZON));
 }
 
 /**
@@ -384,11 +352,11 @@ export interface GroundLayer {
 }
 
 /**
- * Draws the parts of the ground that never change (the grass, paths, trees
- * and the hedge's back two sides) once, onto an off-screen canvas covering
- * groundBounds(map). It uses `scale` device pixels per world pixel, or less
- * when that would make the canvas too big, so its size stays bounded however
- * long the midway grows.
+ * Draws the parts of the ground that never change (the wet concrete, the
+ * streets and their puddles, the towers out past the wall and the wall's back
+ * two sides) once, onto an off-screen canvas covering groundBounds(map). It
+ * uses `scale` device pixels per world pixel, or less when that would make the
+ * canvas too big, so its size stays bounded however long the midway grows.
  */
 export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
   const bounds = groundBounds(map);
@@ -400,54 +368,130 @@ export function drawGroundLayer(map: MidwayMap, wanted: number): GroundLayer {
   const ctx = canvas.getContext('2d')!;
   ctx.setTransform(scale, 0, 0, scale, -bounds.left * scale, -bounds.top * scale);
 
-  // Lighter plots of grass inside the hedge, raised a little above the paths.
-  poly(ctx, rectPoints({ x: 0, y: 0, w: map.width, h: map.height }), palette.grassLight);
-  for (const path of map.paths) poly(ctx, rectPoints(path, 3), palette.grassEdge);
-  for (const path of map.paths) poly(ctx, rectPoints(path), palette.path);
+  // Dark towers out past the wall, back to front.
+  const towers: Point[] = [];
+  for (let i = 0; i < map.width; i += 2) towers.push({ x: i + 0.2, y: -2.2 });
+  for (let i = 2; i < map.height; i += 2) towers.push({ x: -2.2, y: i + 0.2 });
+  towers
+    .sort((a, b) => a.x + a.y - (b.x + b.y))
+    .forEach((p, n) => {
+      const h = 50 + hash(n, 3) * 70;
+      building(ctx, p.x, p.y, 1.6, 1.6, h, n, { from: 6, share: 0.25, glow: false });
+    });
 
-  // Tufts of grass.
-  ctx.strokeStyle = palette.grassDark;
+  // Slabs of wet concrete inside the wall, a kerb above the streets.
+  poly(ctx, rectPoints({ x: 0, y: 0, w: map.width, h: map.height }), palette.concrete);
+  ctx.strokeStyle = palette.concreteDark;
+  ctx.lineWidth = 0.6;
+  ctx.beginPath();
+  for (let x = 1; x < map.width; x += 2) {
+    const [a, b] = [at(x, 0), at(x, map.height)];
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+  }
+  for (let y = 1; y < map.height; y += 2) {
+    const [a, b] = [at(0, y), at(map.width, y)];
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+  }
+  ctx.stroke();
+  for (const path of map.paths) poly(ctx, rectPoints(path, 3), palette.concreteEdge);
+  for (const path of map.paths) poly(ctx, rectPoints(path), palette.asphalt);
+
+  // A dashed line down the middle of the avenue.
+  ctx.strokeStyle = palette.asphaltLine;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  for (let y = 1; y < map.height - 1; y++) {
-    for (let x = 1; x < map.width - 1; x++) {
-      if (map.ground[y * map.width + x] !== 'grass' || hash(x, y) > 0.5) continue;
-      const [px, py] = at(x + hash(x, y, 1), y + hash(x, y, 2));
-      ctx.moveTo(px - 2, py - 2);
-      ctx.lineTo(px, py);
-      ctx.lineTo(px + 2, py - 3);
-    }
+  for (let y = 8.3; y < map.height - 1; y += 1) {
+    const [a, b] = [at(map.avenueX + 1, y), at(map.avenueX + 1, y + 0.4)];
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
   }
   ctx.stroke();
 
-  // Trees out in the field behind the midway.
-  for (let i = 0; i < map.width; i += 2) tree(ctx, i + 0.5 + hash(i, 1) * 0.6, -1.4 - hash(i, 2));
-  for (let i = 2; i < map.height; i += 2) tree(ctx, -1.4 - hash(1, i), i + 0.5 + hash(2, i) * 0.6);
+  // Cracks in the concrete, and puddles catching the neon.
+  ctx.strokeStyle = palette.concreteEdge;
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  for (let y = 1; y < map.height - 1; y++) {
+    for (let x = 1; x < map.width - 1; x++) {
+      if (map.ground[y * map.width + x] !== 'lot' || hash(x, y) > 0.3) continue;
+      const [px, py] = at(x + hash(x, y, 1), y + hash(x, y, 2));
+      ctx.moveTo(px - 4, py - 1);
+      ctx.lineTo(px - 1, py + 1);
+      ctx.lineTo(px + 3, py - 1);
+    }
+  }
+  ctx.stroke();
+  for (let y = 1; y < map.height - 1; y++) {
+    for (let x = 1; x < map.width - 1; x++) {
+      if (hash(x, y, 4) > 0.14) continue;
+      const [px, py] = at(x + 0.5, y + 0.5);
+      const size = 6 + hash(x, y, 5) * 8;
+      oval(ctx, px, py, size, size / 2, hash(x, y, 6) < 0.5 ? palette.puddle : palette.puddlePink);
+    }
+  }
 
-  hedge(ctx, { x: 0, y: 0, w: map.width, h: 1 });
-  hedge(ctx, { x: 0, y: 0, w: 1, h: map.height });
+  wall(ctx, { x: 0, y: 0, w: map.width, h: 1 });
+  wall(ctx, { x: 0, y: 0, w: 1, h: map.height });
   return { canvas, scale };
 }
 
-function tree(ctx: Ctx, x: number, y: number) {
-  const [px, py] = at(x, y);
-  oval(ctx, px + 4, py + 1, 12, 5, palette.shadow);
-  poly(
-    ctx,
-    [
-      [px - 1.5, py],
-      [px + 1.5, py],
-      [px + 1.5, py - 12],
-      [px - 1.5, py - 12],
-    ],
-    palette.woodDark,
-  );
-  oval(ctx, px, py - 20, 11, 11, palette.hedgeDark);
-  oval(ctx, px - 2, py - 22, 9, 9, palette.hedge);
-  oval(ctx, px - 4, py - 25, 4, 4, palette.hedgeLight);
+interface BuildingOptions {
+  /** How high the first row of windows starts, leaving room for doors and signs. */
+  from?: number;
+  /** Roughly how many windows are lit. */
+  share?: number;
+  /** Whether the lit windows shine through the evening. Off for the pre-drawn layer. */
+  glow?: boolean;
 }
 
-function hedge(ctx: Ctx, area: Rect) {
+/** A dark building on a tile footprint, with rows of windows, some of them lit. */
+function building(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  d: number,
+  h: number,
+  seed: number,
+  { from = 10, share = 0.35, glow = true }: BuildingOptions = {},
+) {
+  poly(ctx, rectPoints({ x: x + 0.3, y: y + 0.3, w, h: d }), palette.shadow);
+  box(ctx, x, y, w, d, 0, h, palette.buildingTop, palette.building, palette.buildingShade);
+  const faces = [
+    { a: { x, y: y + d }, b: { x: x + w, y: y + d }, cols: Math.max(1, Math.round(w * 2.5)) },
+    { a: { x: x + w, y: y + d }, b: { x: x + w, y }, cols: Math.max(1, Math.round(d * 2.5)) },
+  ];
+  const on: Pt[][] = [];
+  const rows = Math.floor((h - from - 4) / 10);
+  faces.forEach(({ a, b, cols }, f) => {
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const z = from + r * 10;
+        const quad = faceQuad(a, b, (c + 0.25) / cols, (c + 0.75) / cols, z, z + 5);
+        const isLit = hash(c + f * 31, r, seed) < share;
+        poly(ctx, quad, isLit ? palette.window : palette.windowOff);
+        if (isLit) on.push(quad);
+      }
+    }
+  });
+  if (glow && on.length) lit(ctx, () => on.forEach((quad) => trace(ctx, quad)));
+  box(
+    ctx,
+    x - 0.04,
+    y - 0.04,
+    w + 0.08,
+    d + 0.08,
+    h,
+    2,
+    palette.buildingTop,
+    palette.metalDark,
+    palette.metalDark,
+  );
+}
+
+function wall(ctx: Ctx, area: Rect) {
   box(
     ctx,
     area.x + 0.15,
@@ -455,449 +499,867 @@ function hedge(ctx: Ctx, area: Rect) {
     area.w - 0.3,
     area.h - 0.3,
     0,
-    9,
-    palette.hedgeLight,
-    palette.hedge,
-    palette.hedgeDark,
+    12,
+    palette.wallLight,
+    palette.wall,
+    palette.wallDark,
   );
 }
 
-/** The hedge's front two sides, which can stand in front of anything. */
-export function drawFrontHedge(ctx: Ctx, map: MidwayMap) {
+/** The wall's front two sides, which can stand in front of anything. */
+export function drawFrontWall(ctx: Ctx, map: MidwayMap) {
   const h = map.height - 1;
-  hedge(ctx, { x: map.width - 1, y: 1, w: 1, h: map.height - 1 });
-  hedge(ctx, { x: 1, y: h, w: map.avenueX - 1, h: 1 });
-  hedge(ctx, { x: map.avenueX + 2, y: h, w: map.width - map.avenueX - 3, h: 1 });
+  wall(ctx, { x: map.width - 1, y: 1, w: 1, h: map.height - 1 });
+  wall(ctx, { x: 1, y: h, w: map.avenueX - 1, h: 1 });
+  wall(ctx, { x: map.avenueX + 2, y: h, w: map.width - map.avenueX - 3, h: 1 });
 }
 
-// ── Round things: tents, the big top, the carousel ────────────────────────
+// ── Buildings: the bar, towers, clinics, the arcade and the ad tower ───────
 
-interface Stripes {
-  a: string;
-  aShade: string;
-  b: string;
-  bShade: string;
+/** A glowing doorway on the face from `a` to `b`, from `s0` to `s1` along it. */
+function doorway(ctx: Ctx, a: Point, b: Point, s0: number, s1: number, h: number, color: string) {
+  poly(ctx, faceQuad(a, b, s0 - 0.03, s1 + 0.03, 0, h + 2), palette.metalDark);
+  const door = faceQuad(a, b, s0, s1, 0, h);
+  poly(ctx, door, color);
+  lit(ctx, () => trace(ctx, door));
 }
 
-const RED: Stripes = {
-  a: palette.red,
-  aShade: palette.redShade,
-  b: palette.cream,
-  bShade: palette.creamShade,
-};
-const GOLD: Stripes = {
-  a: palette.gold,
-  aShade: palette.goldShade,
-  b: palette.cream,
-  bShade: palette.creamShade,
-};
-const BLUE: Stripes = {
-  a: palette.blue,
-  aShade: palette.blueShade,
-  b: palette.cream,
-  bShade: palette.creamShade,
-};
-const TENT_COLORS = [GOLD, BLUE, BLUE, RED] as const;
-
-function rimPoint(c: Pt, r: number, angle: number, z: number): Pt {
-  return [c[0] + Math.cos(angle) * r * ISO_RX, c[1] + Math.sin(angle) * r * ISO_RY - z];
-}
-
-/** The front half of a striped cylinder. */
-function cylinder(ctx: Ctx, c: Pt, r: number, z: number, h: number, colors: Stripes, count = 16) {
-  for (let k = 0; k < count; k++) {
-    const a0 = Math.max(0, (k / count) * Math.PI * 2);
-    const a1 = Math.min(Math.PI, ((k + 1) / count) * Math.PI * 2);
-    if (a1 <= a0) continue;
-    const points: Pt[] = [];
-    for (let i = 0; i <= 4; i++) points.push(rimPoint(c, r, lerp(a0, a1, i / 4), z));
-    for (let i = 4; i >= 0; i--) points.push(rimPoint(c, r, lerp(a0, a1, i / 4), z + h));
-    const shade = (a0 + a1) / 2 < Math.PI * 0.35;
-    poly(
-      ctx,
-      points,
-      k % 2 === 0 ? (shade ? colors.aShade : colors.a) : shade ? colors.bShade : colors.b,
-    );
-  }
-}
-
-/** A striped, slightly domed cone roof. `turn` spins the stripes. */
-function dome(
-  ctx: Ctx,
-  c: Pt,
-  r: number,
-  z: number,
-  h: number,
-  colors: Stripes,
-  turn = 0,
-  count = 16,
-) {
-  const apex: Pt = [c[0], c[1] - z - h];
-  const wedges = Array.from({ length: count }, (_, k) => {
-    const a0 = turn + (k / count) * Math.PI * 2;
-    const a1 = turn + ((k + 1) / count) * Math.PI * 2;
-    return { k, a0, a1, mid: (a0 + a1) / 2 };
-  }).sort((p, q) => Math.sin(p.mid) - Math.sin(q.mid));
-  for (const { k, a0, a1, mid } of wedges) {
-    const control = (angle: number) => rimPoint(c, r * 0.92, angle, z + h * 0.6);
-    const start = rimPoint(c, r, a0, z);
-    const end = rimPoint(c, r, a1, z);
-    const c0 = control(a0);
-    const c1 = control(a1);
-    ctx.beginPath();
-    ctx.moveTo(apex[0], apex[1]);
-    ctx.quadraticCurveTo(c0[0], c0[1], start[0], start[1]);
-    for (let i = 1; i <= 3; i++) {
-      const p = rimPoint(c, r, lerp(a0, a1, i / 3), z);
-      ctx.lineTo(p[0], p[1]);
-    }
-    ctx.lineTo(end[0], end[1]);
-    ctx.quadraticCurveTo(c1[0], c1[1], apex[0], apex[1]);
-    const shade = Math.cos(mid) > 0.45;
-    ctx.fillStyle =
-      k % 2 === 0 ? (shade ? colors.aShade : colors.a) : shade ? colors.bShade : colors.b;
-    ctx.fill();
-  }
-}
-
-/** Scallops round the front of a circle. */
-function scallopRing(
-  ctx: Ctx,
-  c: Pt,
-  r: number,
-  z: number,
-  count: number,
-  depth: number,
-  colors: readonly string[],
-) {
-  for (let k = 0; k < count; k++) {
-    const a0 = (k / count) * Math.PI;
-    const a1 = ((k + 1) / count) * Math.PI;
-    const p0 = rimPoint(c, r, a0, z);
-    const p1 = rimPoint(c, r, a1, z);
-    const m = rimPoint(c, r * 1.02, (a0 + a1) / 2, z - depth * 2);
-    ctx.fillStyle = colors[k % colors.length];
-    ctx.beginPath();
-    ctx.moveTo(p0[0], p0[1]);
-    ctx.quadraticCurveTo(m[0], m[1], p1[0], p1[1]);
-    ctx.closePath();
-    ctx.fill();
-  }
-}
-
-function ringFlags(ctx: Ctx, c: Pt, r: number, z: number, t: number, count = 14) {
-  const points: Pt[] = [];
-  for (let i = 0; i <= count; i++) {
-    const angle = 0.08 + (i / count) * (Math.PI - 0.16);
-    points.push(rimPoint(c, r, angle, z));
-  }
-  flags(ctx, points, t, 3.5);
-}
-
-function knob(ctx: Ctx, x: number, y: number) {
-  oval(ctx, x, y, 3, 3, palette.gold);
-  oval(ctx, x - 1, y - 1, 1.2, 1.2, palette.cream);
-}
-
-function roundTent(
-  ctx: Ctx,
-  cx: number,
-  cy: number,
-  r: number,
-  wall: number,
-  roof: number,
-  colors: Stripes,
-  t: number,
-  flagColor: string = palette.gold,
-) {
-  const c = at(cx, cy);
-  oval(ctx, c[0] + 8, c[1] + 4, r * ISO_RX * 1.15, r * ISO_RY * 1.15, palette.shadow);
-  cylinder(ctx, c, r, 0, wall, colors);
-  // The door, with its curtains tied back.
-  const door: Pt[] = [];
-  for (let i = 0; i <= 6; i++)
-    door.push(rimPoint(c, r, lerp(Math.PI / 2 - 0.24, Math.PI / 2 + 0.24, i / 6), 0));
-  const top = rimPoint(c, r, Math.PI / 2, wall * 0.85);
-  poly(
+function bar(ctx: Ctx, prop: Prop, t: number) {
+  const x = prop.x + 0.2;
+  const y = prop.y + 0.2;
+  const w = prop.w - 0.4;
+  const d = prop.h - 0.4;
+  building(ctx, x, y, w, d, 64, 7, { from: 32, share: 0.3 });
+  const front = { a: { x, y: y + d }, b: { x: x + w, y: y + d } };
+  doorway(ctx, front.a, front.b, 0.42, 0.58, 16, palette.window);
+  // Steam from a vent on the roof.
+  const vent = at(x + w * 0.7, y + d * 0.3, 66);
+  box(
     ctx,
-    [...door, [door[6][0], top[1] + 6], [top[0], top[1]], [door[0][0], top[1] + 6]],
-    palette.opening,
+    x + w * 0.65,
+    y + d * 0.25,
+    0.25,
+    0.25,
+    64,
+    6,
+    palette.metal,
+    palette.metalShade,
+    palette.metalDark,
   );
-  stroke(ctx, [door[0], [door[0][0] + 2, top[1] + 8], [top[0], top[1]]], palette.gold, 2);
-  stroke(ctx, [door[6], [door[6][0] - 2, top[1] + 8], [top[0], top[1]]], palette.gold, 2);
-
-  scallopRing(ctx, c, r * 1.02, wall, 10, 3, [colors.a, colors.b]);
-  dome(ctx, c, r * 1.12, wall, roof, colors);
-  scallopRing(ctx, c, r * 1.12, wall, 12, 4, [colors.a, colors.b]);
-  ringFlags(ctx, c, r * 1.05, wall + 2, t);
-  const apex = c[1] - wall - roof;
-  knob(ctx, c[0], apex);
-  flag(ctx, c[0], apex - 2, t, flagColor);
-}
-
-function bigTop(ctx: Ctx, prop: Prop, t: number) {
-  const cx = prop.x + prop.w / 2;
-  const cy = prop.y + prop.h / 2;
-  roundTent(ctx, cx, cy, 1.9, 38, 46, RED, t, palette.red);
-  const c = at(cx, cy);
-  // A second ring of bunting, and gold lights round the wall.
-  ringFlags(ctx, c, 1.5, 38 + 22, t, 12);
-  for (let i = 0; i < 9; i++) {
-    const angle = 0.2 + (i / 8) * (Math.PI - 0.4);
-    const p = rimPoint(c, 1.92, angle, 10);
-    bulb(ctx, p[0], p[1], 1.4, Math.sin(t * 4 + i) > -0.6);
+  for (let i = 0; i < 3; i++) {
+    const rise = (t * 0.4 + i / 3) % 1;
+    ctx.globalAlpha = 0.25 * (1 - rise);
+    oval(
+      ctx,
+      vent[0] + Math.sin(rise * 6 + i) * 3,
+      vent[1] - 8 - rise * 22,
+      4 + rise * 6,
+      3 + rise * 4,
+      palette.creamShade,
+    );
   }
+  ctx.globalAlpha = 1;
+  onPlane(ctx, at(x + w / 2, y + d + 0.02, 26), () =>
+    neonSign(ctx, 'CHATSUBO', 64, 14, palette.neonBlue, palette.neonPink),
+  );
+  onSide(ctx, at(x + w + 0.02, y + d / 2, 46), () =>
+    neonSign(ctx, 'BAR', 26, 11, palette.neonGold, palette.neonRed),
+  );
 }
 
-function carousel(ctx: Ctx, prop: Prop, t: number) {
-  const cx = prop.x + prop.w / 2;
-  const cy = prop.y + prop.h / 2;
-  const c = at(cx, cy);
-  const turn = t * 0.5;
-  const r = 1.75;
-  oval(ctx, c[0] + 8, c[1] + 4, r * ISO_RX * 1.1, r * ISO_RY * 1.1, palette.shadow);
-  cylinder(ctx, c, r, 0, 6, RED, 24);
-  oval(ctx, c[0], c[1] - 6, r * ISO_RX, r * ISO_RY, palette.pink);
-  oval(ctx, c[0], c[1] - 6, r * ISO_RX * 0.82, r * ISO_RY * 0.82, palette.pinkShade);
+/** Each tower's corporate advertisement, on the side facing the street. */
+const TOWER_ADS = ['MIRAI CORP', 'ORBITAL', 'KUMO SYS'] as const;
+const TOWER_HEIGHTS = [104, 92, 72] as const;
 
-  const roofZ = 46;
-  const horses = Array.from({ length: 8 }, (_, i) => {
-    const angle = turn + (i / 8) * Math.PI * 2;
-    return { i, angle, base: rimPoint(c, r * 0.72, angle, 6) };
-  });
-  const drawHorse = ({ i, angle, base }: (typeof horses)[number]) => {
-    const bob = Math.sin(t * 3 + i * 1.4) * 3;
-    const [x, y] = base;
-    stroke(
-      ctx,
-      [
-        [x, y],
-        [x, y - (roofZ - 6) + (Math.sin(angle) * r * ISO_RY) / 4],
-      ],
-      palette.gold,
-      1.4,
-    );
-    const facing = Math.cos(angle + Math.PI / 2) < 0 ? -1 : 1;
-    const color = i % 2 ? palette.cream : palette.woodLight;
-    const hy = y - 16 + bob;
-    oval(ctx, x, hy, 6, 3.2, color);
-    poly(
-      ctx,
-      [
-        [x + facing * 4, hy - 1],
-        [x + facing * 7, hy - 7],
-        [x + facing * 9, hy - 6],
-        [x + facing * 6, hy + 1],
-      ],
-      color,
-    );
-    stroke(
-      ctx,
-      [
-        [x - 4, hy + 2],
-        [x - 5, hy + 7],
-      ],
-      color,
-      1.4,
-    );
-    stroke(
-      ctx,
-      [
-        [x + 4, hy + 2],
-        [x + 5, hy + 7],
-      ],
-      color,
-      1.4,
-    );
-    poly(
-      ctx,
-      [
-        [x - 2, hy - 3],
-        [x + 2, hy - 3],
-        [x + 1, hy - 1],
-        [x - 1, hy - 1],
-      ],
-      palette.red,
-    );
+function tower(ctx: Ctx, prop: Prop, t: number) {
+  const v = prop.variant % TOWER_ADS.length;
+  const x = prop.x + 0.3;
+  const y = prop.y + 0.3;
+  const w = prop.w - 0.6;
+  const d = prop.h - 0.6;
+  const h = TOWER_HEIGHTS[v];
+  building(ctx, x, y, w, d, h, 11 + v, { from: 14, share: 0.3 });
+  doorway(ctx, { x, y: y + d }, { x: x + w, y: y + d }, 0.4, 0.6, 10, palette.glowBlue);
+  // An antenna with a beacon on top.
+  const base = at(x + w / 2, y + d / 2, h + 2);
+  stroke(ctx, [base, [base[0], base[1] - 20]], palette.metal, 1.2);
+  neonDot(ctx, base[0], base[1] - 21, 1.6, palette.neonRed, Math.sin(t * 3 + v) > 0);
+  const tube = [palette.neonPink, palette.neonBlue, palette.neonGold][v];
+  onSide(ctx, at(x + w + 0.02, y + d / 2, h - 24), () =>
+    neonSign(ctx, TOWER_ADS[v], 72, 16, tube, palette.neons[(v + 3) % palette.neons.length]),
+  );
+}
+
+const CLINIC_SIGNS = ['CLINIC', 'IMPLANTS'] as const;
+
+/** A plus sign drawn in neon, centred on (0, 0). */
+function neonCross(ctx: Ctx, size: number, color: string) {
+  const arm = size / 3;
+  const shape = () => {
+    ctx.rect(-arm / 2, -size / 2, arm, size);
+    ctx.rect(-size / 2, -arm / 2, size, arm);
   };
-  horses.filter((h) => Math.sin(h.angle) < 0).forEach(drawHorse);
-  const column = rimPoint(c, 0, 0, 6);
-  poly(
-    ctx,
-    [
-      [column[0] - 5, column[1]],
-      [column[0] + 5, column[1]],
-      [column[0] + 5, c[1] - roofZ],
-      [column[0] - 5, c[1] - roofZ],
-    ],
-    palette.gold,
-  );
-  poly(
-    ctx,
-    [
-      [column[0] - 2, column[1]],
-      [column[0] + 2, column[1]],
-      [column[0] + 2, c[1] - roofZ],
-      [column[0] - 2, c[1] - roofZ],
-    ],
-    palette.red,
-  );
-  horses.filter((h) => Math.sin(h.angle) >= 0).forEach(drawHorse);
-
-  dome(ctx, c, r * 1.15, roofZ, 26, RED, turn);
-  scallopRing(ctx, c, r * 1.15, roofZ, 14, 4, [palette.red, palette.cream]);
-  ringFlags(ctx, c, r * 1.05, roofZ - 6, t, 16);
-  for (let i = 0; i < 9; i++) {
-    const p = rimPoint(c, r * 1.15, 0.15 + (i / 8) * (Math.PI - 0.3), roofZ - 4);
-    bulb(ctx, p[0], p[1], 1.2, Math.sin(t * 3 - i) > -0.5);
-  }
-  knob(ctx, c[0], c[1] - roofZ - 26);
-  flag(ctx, c[0], c[1] - roofZ - 28, t, palette.gold);
+  const m = ctx.getTransform();
+  ctx.save();
+  ctx.shadowBlur = 5 * Math.hypot(m.a, m.b);
+  ctx.shadowColor = color;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  shape();
+  ctx.fill();
+  ctx.restore();
+  lit(ctx, () => ctx.rect(-size / 2 - 3, -size / 2 - 3, size + 6, size + 6));
 }
 
-// ── Square things ─────────────────────────────────────────────────────────
-
-/** A tent with a ridged roof running along the x axis. */
-function peakedTent(ctx: Ctx, prop: Prop, t: number) {
-  const colors = prop.variant % 2 === 0 ? BLUE : RED;
-  const x0 = prop.x + 0.2;
-  const x1 = prop.x + prop.w - 0.2;
-  const y0 = prop.y + 0.25;
-  const y1 = prop.y + prop.h - 0.25;
-  const ym = (y0 + y1) / 2;
-  const wall = 24;
-  const roof = 26;
-  const eave = 0.18;
-
-  poly(ctx, rectPoints({ x: x0 + 0.3, y: y0 + 0.3, w: x1 - x0, h: y1 - y0 }), palette.shadow);
-  // The back of the roof, mostly hidden behind the front.
-  poly(
-    ctx,
-    [
-      at(x0 - 0.1, y0 - eave, wall - 3),
-      at(x1 + 0.1, y0 - eave, wall - 3),
-      at(x1 + 0.1, ym, wall + roof),
-      at(x0 - 0.1, ym, wall + roof),
-    ],
-    colors.aShade,
+function clinic(ctx: Ctx, prop: Prop, t: number) {
+  const v = prop.variant % CLINIC_SIGNS.length;
+  const x = prop.x + 0.25;
+  const y = prop.y + 0.25;
+  const w = prop.w - 0.5;
+  const d = prop.h - 0.5;
+  building(ctx, x, y, w, d, 42, 23 + v, { from: 26, share: 0.5 });
+  const front = { a: { x, y: y + d }, b: { x: x + w, y: y + d } };
+  doorway(ctx, front.a, front.b, 0.18, 0.4, 14, palette.glowBlue);
+  // A lit window with a surgeon's lamp in it.
+  const window = faceQuad(front.a, front.b, 0.55, 0.85, 6, 16);
+  poly(ctx, window, palette.neonGreen);
+  lit(ctx, () => trace(ctx, window));
+  const lamp = at(lerp(front.a.x, front.b.x, 0.7), y + d, 13);
+  oval(ctx, lamp[0], lamp[1], 4, 1.6, palette.cream);
+  onPlane(ctx, at(x + w / 2, y + d + 0.02, 22), () =>
+    neonSign(ctx, CLINIC_SIGNS[v], 52, 10, palette.neonGreen, palette.neonBlue),
   );
+  // A green cross over the roof, flickering now and then.
+  const flicker = Math.sin(t * 13) > 0.92 ? palette.metalDark : palette.neonGreen;
+  onPlane(ctx, at(x + w / 2, y + d / 2, 58), () => neonCross(ctx, 14, flicker));
+}
 
-  // The gable end, striped up to the roof line.
-  const strips = 10;
-  const half = (y1 - y0) / 2;
-  const height = (y: number) => wall + roof * (1 - Math.abs(y - ym) / half);
-  for (let i = 0; i < strips; i++) {
-    const ya = lerp(y1, y0, i / strips);
-    const yb = lerp(y1, y0, (i + 1) / strips);
-    const points: Pt[] = [at(x1, ya, 0), at(x1, yb, 0), at(x1, yb, height(yb))];
-    if ((ya - ym) * (yb - ym) < 0) points.push(at(x1, ym, height(ym)));
-    points.push(at(x1, ya, height(ya)));
-    poly(ctx, points, i % 2 === 0 ? colors.aShade : colors.bShade);
+function arcade(ctx: Ctx, prop: Prop, t: number) {
+  const x = prop.x + 0.25;
+  const y = prop.y + 0.25;
+  const w = prop.w - 0.5;
+  const d = prop.h - 0.5;
+  building(ctx, x, y, w, d, 48, 31, { from: 32, share: 0.4 });
+  const a = { x, y: y + d };
+  const b = { x: x + w, y: y + d };
+  poly(ctx, faceQuad(a, b, 0.08, 0.92, 0, 24), palette.opening);
+  // A row of cabinets, their screens flickering.
+  const cabinets = 5;
+  const screens: Pt[][] = [];
+  for (let i = 0; i < cabinets; i++) {
+    const s0 = 0.12 + (i * 0.76) / cabinets;
+    const s1 = s0 + 0.76 / cabinets - 0.04;
+    poly(ctx, faceQuad(a, b, s0, s1, 0, 18), palette.metalDark);
+    const screen = faceQuad(a, b, s0 + 0.02, s1 - 0.02, 9, 16);
+    const phase = Math.floor(t * 2 + i * 1.7);
+    poly(ctx, screen, palette.neons[(phase + i) % palette.neons.length]);
+    screens.push(screen);
   }
-  stripedWall(ctx, { x: x0, y: y1 }, { x: x1, y: y1 }, 0, wall, 14, [colors.a, colors.b]);
-  // The entrance, on the gable end.
-  const door = [
-    at(x1, ym + 0.35, 0),
-    at(x1, ym - 0.35, 0),
-    at(x1, ym - 0.2, wall * 0.8),
-    at(x1, ym, wall * 0.95),
-    at(x1, ym + 0.2, wall * 0.8),
-  ];
-  poly(ctx, door, palette.opening);
-  stroke(ctx, [door[0], door[4], door[3]], palette.gold, 1.6);
-  stroke(ctx, [door[1], door[2], door[3]], palette.gold, 1.6);
+  lit(ctx, () => screens.forEach((screen) => trace(ctx, screen)));
+  onPlane(ctx, at(x + w / 2, y + d + 0.02, 34), () =>
+    neonSign(ctx, 'ARCADE', 56, 13, palette.neonPink, palette.neonGold),
+  );
+  onSide(ctx, at(x + w + 0.02, y + d / 2, 26), () =>
+    neonSign(ctx, 'OPEN ALL NIGHT', 60, 10, palette.neonBlue, palette.neonPink),
+  );
+}
 
-  // The front of the roof.
-  const roofStrips = 12;
-  for (let i = 0; i < roofStrips; i++) {
-    const xa = lerp(x0 - 0.1, x1 + 0.1, i / roofStrips);
-    const xb = lerp(x0 - 0.1, x1 + 0.1, (i + 1) / roofStrips);
-    poly(
+/** The ad tower's slogans, one at a time. */
+const AD_SLOGANS = ['MIRAI CORP', 'DREAM IN CHROME', 'NEW EYES TODAY'] as const;
+const AD_SCREEN = { width: 104, height: 56, z: 104 };
+
+function adTower(ctx: Ctx, prop: Prop, t: number) {
+  const cx = prop.x + prop.w / 2;
+  const cy = prop.y + prop.h / 2;
+  const legs = [cx - 1.2, cx + 1.2];
+  const base = at(cx, cy);
+  oval(ctx, base[0] + 10, base[1] + 4, 44, 14, palette.shadow);
+  for (const lx of legs) {
+    box(
       ctx,
-      [
-        at(xa, y1 + eave, wall - 3),
-        at(xb, y1 + eave, wall - 3),
-        at(xb, ym, wall + roof),
-        at(xa, ym, wall + roof),
-      ],
-      i % 2 === 0 ? colors.a : colors.b,
+      lx - 0.1,
+      cy - 0.1,
+      0.2,
+      0.2,
+      0,
+      AD_SCREEN.z,
+      palette.metal,
+      palette.metalShade,
+      palette.metalDark,
     );
   }
-  poly(
-    ctx,
-    [
-      at(x1 + 0.1, y1 + eave, wall - 3),
-      at(x1 + 0.1, ym, wall + roof),
-      at(x1 + 0.1, ym, wall + roof - 2),
-      at(x1 + 0.1, y1 + eave, wall - 5),
-    ],
-    colors.aShade,
-  );
-  scallops(ctx, { x: x0 - 0.1, y: y1 + eave }, { x: x1 + 0.1, y: y1 + eave }, wall - 3, 12, 3, [
-    colors.a,
-    colors.b,
-  ]);
-  const eaveLine: Pt[] = [];
-  for (let i = 0; i <= 16; i++) eaveLine.push(at(lerp(x0, x1, i / 16), y1 + eave, wall - 7));
-  flags(ctx, eaveLine, t, 3.5, prop.x);
-  const ridgeFront = at(x1 + 0.1, ym, wall + roof);
-  const ridgeBack = at(x0 - 0.1, ym, wall + roof);
-  flag(ctx, ridgeBack[0], ridgeBack[1], t, palette.gold);
-  flag(ctx, ridgeFront[0], ridgeFront[1], t + 1, palette.red);
-}
-
-function wheel(ctx: Ctx, x: number, y: number, r: number) {
-  oval(ctx, x, y, r, r, palette.woodDark);
-  oval(ctx, x, y, r * 0.65, r * 0.65, palette.gold);
-  oval(ctx, x, y, r * 0.25, r * 0.25, palette.woodDark);
-}
-
-function wagon(ctx: Ctx, prop: Prop) {
-  const body =
-    prop.variant % 2 === 0
-      ? { top: palette.red, left: palette.red, right: palette.redShade }
-      : { top: palette.blue, left: palette.blue, right: palette.blueShade };
-  const x = prop.x + 0.1;
-  const y = prop.y + 0.1;
-  const w = prop.w - 0.2;
-  const d = prop.h - 0.25;
-  poly(ctx, rectPoints({ x: x + 0.3, y: y + 0.3, w, h: d }), palette.shadow);
-  box(ctx, x, y, w, d, 7, 24, body.top, body.left, body.right);
-  // Cage bars along the side.
-  for (let i = 1; i < 14; i++) {
-    const bx = lerp(x + 0.3, x + w - 0.3, i / 14);
-    stroke(ctx, [at(bx, y + d, 11), at(bx, y + d, 27)], palette.cream, 1.4);
+  // Cross bracing between the legs.
+  for (let z = 10; z < AD_SCREEN.z - 30; z += 22) {
+    stroke(ctx, [at(legs[0], cy, z), at(legs[1], cy, z + 22)], palette.metalShade, 1);
+    stroke(ctx, [at(legs[1], cy, z), at(legs[0], cy, z + 22)], palette.metalShade, 1);
   }
+  onPlane(ctx, at(cx, cy, AD_SCREEN.z), () => {
+    const { width, height } = AD_SCREEN;
+    ctx.fillStyle = palette.metalDark;
+    ctx.fillRect(-width / 2 - 3, -height / 2 - 3, width + 6, height + 6);
+    ctx.fillStyle = palette.ink;
+    ctx.fillRect(-width / 2, -height / 2, width, height);
+    // Bands of colour sliding across the screen.
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-width / 2, -height / 2, width, height);
+    ctx.clip();
+    ctx.globalAlpha = 0.5;
+    for (let i = 0; i < 4; i++) {
+      const slide = ((t * 18 + i * 31) % (width + 40)) - 40;
+      ctx.fillStyle = palette.neons[i % palette.neons.length];
+      ctx.fillRect(-width / 2 + slide, -height / 2 + 6 + i * 6, 40, 3);
+    }
+    ctx.restore();
+    const slogan = AD_SLOGANS[Math.floor(t / 4) % AD_SLOGANS.length];
+    ctx.save();
+    ctx.translate(0, height / 4);
+    signText(ctx, slogan, width, 22, palette.bulb);
+    ctx.restore();
+    lit(ctx, () => ctx.rect(-width / 2 - 3, -height / 2 - 3, width + 6, height + 6));
+  });
+}
+
+// ── Street furniture ──────────────────────────────────────────────────────
+
+const STALL_SIGNS = ['PARTS', 'SOFTWARE'] as const;
+
+/** A black-market stall in a rusty container, with glowing goods on its shelves. */
+function stall(ctx: Ctx, prop: Prop, t: number) {
+  const v = prop.variant % STALL_SIGNS.length;
+  const x = prop.x + 0.1;
+  const y = prop.y + 0.15;
+  const w = prop.w - 0.2;
+  const d = 0.7;
+  poly(ctx, rectPoints({ x: x + 0.25, y: y + 0.25, w, h: d }), palette.shadow);
+  box(ctx, x, y, w, d, 0, 24, palette.metalDark, palette.rust, palette.rustDark);
+  const a = { x, y: y + d };
+  const b = { x: x + w, y: y + d };
+  poly(ctx, faceQuad(a, b, 0.06, 0.94, 3, 18), palette.opening);
+  // Shelves of chips and parts, blinking.
+  const goods: Pt[] = [];
+  for (let shelf = 0; shelf < 2; shelf++) {
+    poly(ctx, faceQuad(a, b, 0.06, 0.94, 5 + shelf * 7, 6 + shelf * 7), palette.metalShade);
+    for (let i = 0; i < 9; i++) {
+      const p = at(lerp(a.x, b.x, 0.1 + i * 0.1), a.y, 8 + shelf * 7);
+      const color = palette.neons[(i + shelf + v) % palette.neons.length];
+      const on = Math.sin(t * 3 + i * 1.9 + shelf) > -0.6;
+      oval(ctx, p[0], p[1], 1.4, 1.1, on ? color : palette.metalDark);
+      if (on) goods.push(p);
+    }
+  }
+  if (goods.length)
+    lit(ctx, () =>
+      goods.forEach(([gx, gy]) => {
+        ctx.moveTo(gx + 1.4, gy);
+        ctx.ellipse(gx, gy, 1.4, 1.1, 0, 0, Math.PI * 2);
+      }),
+    );
+  // A tarp stretched over the front.
   poly(
     ctx,
     [
-      at(x + 0.25, y + d, 11),
-      at(x + w - 0.25, y + d, 11),
-      at(x + w - 0.25, y + d, 12.5),
-      at(x + 0.25, y + d, 12.5),
+      at(x - 0.05, y + d, 24),
+      at(x + w + 0.05, y + d, 24),
+      at(x + w + 0.05, y + d + 0.35, 19),
+      at(x - 0.05, y + d + 0.35, 19),
     ],
-    palette.gold,
+    v ? palette.blueShade : palette.redShade,
   );
+  onPlane(ctx, at(x + w / 2, y + d / 2, 32), () =>
+    neonSign(
+      ctx,
+      STALL_SIGNS[v],
+      40,
+      10,
+      v ? palette.neonGreen : palette.neonGold,
+      palette.neonPink,
+    ),
+  );
+}
+
+/** What each noodle cart's lantern and sign glow in. */
+const CART_NEONS = [
+  palette.neonRed,
+  palette.neonGold,
+  palette.neonPink,
+  palette.neonGreen,
+] as const;
+
+function noodleCart(ctx: Ctx, prop: Prop, t: number) {
+  const kind = prop.variant % CART_KINDS.length;
+  const x = prop.x + 0.18;
+  const y = prop.y + 0.3;
+  const w = 0.64;
+  const d = 0.45;
+  const look = visitorLook(prop.x + prop.y);
+  // The cook stands behind the cart.
+  const cook = at(prop.x + 0.5, prop.y + 0.12);
+  person(ctx, cook[0], cook[1], { ...look, shirt: palette.cream, cap: palette.cream });
+  poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w, h: d }), palette.shadow);
+  box(ctx, x, y, w, d, 5, 14, palette.metal, palette.redShade, palette.rustDark);
+  const wheelAt = at(x + w * 0.3, y + d + 0.02, 5);
+  oval(ctx, wheelAt[0], wheelAt[1], 4, 4, palette.metalDark);
+  oval(ctx, wheelAt[0], wheelAt[1], 1.5, 1.5, palette.metal);
+  // A pot on the counter, steaming.
+  const pot = at(x + w * 0.35, y + d / 2, 19);
+  box(
+    ctx,
+    x + w * 0.2,
+    y + 0.1,
+    0.25,
+    0.25,
+    19,
+    5,
+    palette.metalShade,
+    palette.metal,
+    palette.metalShade,
+  );
+  for (let i = 0; i < 3; i++) {
+    const rise = (t * 0.6 + i / 3) % 1;
+    ctx.globalAlpha = 0.35 * (1 - rise);
+    oval(
+      ctx,
+      pot[0] + Math.sin(rise * 5 + i) * 2,
+      pot[1] - 6 - rise * 16,
+      2.5 + rise * 3,
+      2 + rise * 2,
+      palette.cream,
+    );
+  }
+  ctx.globalAlpha = 1;
+  // A canopy on two poles, with a lantern hanging from it.
+  for (const px of [x + 0.04, x + w - 0.04]) {
+    const p = at(px, y + d, 19);
+    stroke(ctx, [p, [p[0], p[1] - 16]], palette.metalShade, 1);
+  }
+  box(
+    ctx,
+    x - 0.06,
+    y - 0.06,
+    w + 0.12,
+    d + 0.12,
+    35,
+    2,
+    palette.redShade,
+    palette.red,
+    palette.redShade,
+  );
+  const lantern = at(x + w - 0.08, y + d + 0.05, 30);
+  neonDot(ctx, lantern[0], lantern[1] + Math.sin(t * 1.5 + prop.x) * 0.6, 2.4, CART_NEONS[kind]);
+  const sign = at(prop.x + 0.5, prop.y + 0.5, 46);
+  onPlane(ctx, sign, () =>
+    neonSign(ctx, CART_KINDS[kind].toUpperCase(), 32, 9, CART_NEONS[kind], palette.neonBlue),
+  );
+}
+
+function checkpoint(ctx: Ctx, prop: Prop, t: number) {
+  const x = prop.x + 0.15;
+  const y = prop.y + 0.15;
+  poly(ctx, rectPoints({ x: x + 0.2, y: y + 0.2, w: 0.7, h: 0.7 }), palette.shadow);
+  box(ctx, x, y, 0.7, 0.7, 0, 26, palette.metalDark, palette.metal, palette.metalShade);
+  const window = faceQuad({ x, y: y + 0.7 }, { x: x + 0.7, y: y + 0.7 }, 0.15, 0.85, 11, 21);
+  poly(ctx, window, palette.glowBlue);
+  lit(ctx, () => trace(ctx, window));
   box(
     ctx,
     x - 0.05,
     y - 0.05,
-    w + 0.1,
-    d + 0.1,
-    31,
+    0.8,
+    0.8,
+    26,
     3,
-    palette.gold,
-    palette.goldShade,
-    palette.goldShade,
+    palette.metalShade,
+    palette.metalDark,
+    palette.metalDark,
   );
-  // A gold crest on the side, and the wheels.
-  const crest = at(x + w / 2, y + d, 33);
-  oval(ctx, crest[0], crest[1] - 2, 7, 4, palette.gold);
-  for (const wx of [x + 0.45, x + w - 0.45]) {
-    const p = at(wx, y + d + 0.02, 6);
-    wheel(ctx, p[0], p[1], 6);
-  }
+  const beacon = at(x + 0.35, y + 0.35, 31);
+  neonDot(ctx, beacon[0], beacon[1], 1.8, palette.neonRed, Math.sin(t * 4) > 0);
+  onPlane(ctx, at(x + 0.35, y + 0.35, 40), () =>
+    neonSign(ctx, 'ID CHECK', 30, 9, palette.neonBlue, palette.neonRed),
+  );
 }
+
+function crates(ctx: Ctx, prop: Prop) {
+  const x = prop.x + 0.15;
+  const y = prop.y + 0.3;
+  poly(ctx, rectPoints({ x: x + 0.1, y: y + 0.1, w: 0.7, h: 0.5 }), palette.shadow);
+  box(ctx, x, y, 0.4, 0.4, 0, 9, palette.rust, palette.rust, palette.rustDark);
+  box(
+    ctx,
+    x + 0.42,
+    y + 0.05,
+    0.3,
+    0.35,
+    0,
+    7,
+    palette.metal,
+    palette.metalShade,
+    palette.metalDark,
+  );
+  box(ctx, x + 0.05, y + 0.05, 0.3, 0.3, 9, 7, palette.metalShade, palette.metalDark, palette.ink);
+}
+
+function vendingMachine(ctx: Ctx, prop: Prop, t: number) {
+  const x = prop.x + 0.3;
+  const y = prop.y + 0.35;
+  const color = palette.neons[(prop.x + prop.y) % palette.neons.length];
+  poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w: 0.4, h: 0.35 }), palette.shadow);
+  box(ctx, x, y, 0.4, 0.35, 0, 26, palette.metalShade, palette.metal, palette.metalDark);
+  const front = { a: { x, y: y + 0.35 }, b: { x: x + 0.4, y: y + 0.35 } };
+  const panel = faceQuad(front.a, front.b, 0.1, 0.65, 8, 23);
+  poly(ctx, panel, Math.sin(t * 9 + prop.x) > 0.97 ? palette.metalDark : color);
+  lit(ctx, () => trace(ctx, panel));
+  poly(ctx, faceQuad(front.a, front.b, 0.72, 0.9, 12, 20), palette.ink);
+  poly(ctx, faceQuad(front.a, front.b, 0.1, 0.9, 2, 5), palette.ink);
+}
+
+/** How high a street lamp's head is. */
+const LAMP_HEIGHT = 46;
+
+function lamp(ctx: Ctx, prop: Prop) {
+  const c = at(prop.x + 0.5, prop.y + 0.5);
+  const color = palette.neons[(prop.x * 3 + prop.y) % palette.neons.length];
+  // A pool of light on the wet ground.
+  const pool = () => {
+    const alpha = ctx.globalAlpha;
+    ctx.globalAlpha = alpha * 0.18;
+    oval(ctx, c[0] + 8, c[1] + 1, 18, 7, color);
+    ctx.globalAlpha = alpha;
+  };
+  pool();
+  lit(ctx, () => undefined, pool);
+  poly(
+    ctx,
+    [
+      [c[0] - 1.3, c[1]],
+      [c[0] + 1.3, c[1]],
+      [c[0] + 1.3, c[1] - LAMP_HEIGHT],
+      [c[0] - 1.3, c[1] - LAMP_HEIGHT],
+    ],
+    palette.metalShade,
+  );
+  stroke(
+    ctx,
+    [
+      [c[0], c[1] - LAMP_HEIGHT],
+      [c[0] + 8, c[1] - LAMP_HEIGHT - 2],
+    ],
+    palette.metalShade,
+    2,
+  );
+  // A neon tube running up the post.
+  const tube = () => ctx.rect(c[0] - 0.8, c[1] - 30, 1.6, 22);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  tube();
+  ctx.fill();
+  lit(ctx, tube);
+  neonDot(ctx, c[0] + 8, c[1] - LAMP_HEIGHT, 2.4, palette.bulb);
+}
+
+/** How high the top of a cable pole is. */
+const POLE_HEIGHT = 44;
+
+function cablePole(ctx: Ctx, prop: Prop) {
+  const [x, y] = at(prop.x + 0.5, prop.y + 0.5);
+  oval(ctx, x + 2, y + 1, 4, 1.6, palette.shadow);
+  poly(
+    ctx,
+    [
+      [x - 1.4, y],
+      [x + 1.4, y],
+      [x + 1.4, y - POLE_HEIGHT - 2],
+      [x - 1.4, y - POLE_HEIGHT - 2],
+    ],
+    palette.metalDark,
+  );
+  stroke(
+    ctx,
+    [
+      [x - 6, y - POLE_HEIGHT + 2],
+      [x + 6, y - POLE_HEIGHT - 2],
+    ],
+    palette.metalShade,
+    1.6,
+  );
+  for (const dx of [-5, 5]) oval(ctx, x + dx, y - POLE_HEIGHT - dx / 3, 1.2, 1.2, palette.cream);
+  // A junction box, with a status light.
+  box(
+    ctx,
+    prop.x + 0.4,
+    prop.y + 0.4,
+    0.2,
+    0.2,
+    18,
+    8,
+    palette.metal,
+    palette.metalShade,
+    palette.metalDark,
+  );
+}
+
+/** Cables slung between the poles, hung with lanterns, skipping any outside the view. */
+export function drawCables(ctx: Ctx, map: MidwayMap, t: number, view: Box) {
+  map.cables.forEach(([a, b], n) => {
+    const p = at(a.x + 0.5, a.y + 0.5, POLE_HEIGHT);
+    const q = at(b.x + 0.5, b.y + 0.5, POLE_HEIGHT);
+    if (Math.max(p[0], q[0]) < view.left - 8 || Math.min(p[0], q[0]) > view.right + 8) return;
+    if (Math.max(p[1], q[1]) + 24 < view.top || Math.min(p[1], q[1]) > view.bottom) return;
+    const sag = Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.14;
+    for (const [dx, dy, extra] of [
+      [-5, 2, 1],
+      [5, -2, 1.4],
+    ] as const) {
+      const points: Pt[] = [];
+      const count = 10;
+      for (let i = 0; i <= count; i++) {
+        const s = i / count;
+        points.push([
+          lerp(p[0], q[0], s) + dx,
+          lerp(p[1], q[1], s) + dy + 4 * sag * extra * s * (1 - s),
+        ]);
+      }
+      stroke(ctx, points, palette.ink, 0.8);
+    }
+    // A few lanterns along the lower cable, swaying a little.
+    for (let i = 1; i <= 3; i++) {
+      const s = i / 4;
+      const sway = Math.sin(t * 1.6 + i + n) * 0.8;
+      const lx = lerp(p[0], q[0], s) - 5 + sway;
+      const ly = lerp(p[1], q[1], s) + 2 + 4 * sag * s * (1 - s) + 4;
+      stroke(
+        ctx,
+        [
+          [lx - sway, ly - 4],
+          [lx, ly],
+        ],
+        palette.ink,
+        0.6,
+      );
+      const color = palette.neons[(i + n) % palette.neons.length];
+      neonDot(ctx, lx, ly + 1.5, 1.6, color, Math.sin(t * 2.5 + i * 2.1 + n) > -0.8);
+    }
+  });
+}
+
+/** How high a billboard's sign stands, to the bottom of its board. */
+const BILLBOARD_HEIGHT = 40;
+
+/**
+ * The billboard's sign, in plane-local pixels: the banner plus its neon frame.
+ * The board keeps the banner image's shape, 4 by 1.
+ */
+const BILLBOARD_SIGN = { width: 144, height: 36, frame: 3 };
+
+let banner: HTMLImageElement | undefined;
+
+/** The AI DevCon banner, loaded the first time the billboard is drawn. */
+function bannerImage(): HTMLImageElement {
+  if (!banner) {
+    banner = new Image();
+    banner.src = bannerUrl;
+  }
+  return banner;
+}
+
+/** Where a billboard's posts stand, and the point its sign is centred on. */
+function billboardFrame(prop: Prop) {
+  const y = prop.y + 0.5;
+  const left = prop.x + 0.35;
+  const right = prop.x + prop.w - 0.35;
+  return { y, left, right, centre: at((left + right) / 2, y, BILLBOARD_HEIGHT + 18) };
+}
+
+/**
+ * The screen box a billboard covers, sign and posts, for clicks and fading.
+ * The sign sits on a slanted plane (see onPlane), so its corners are mapped
+ * with the same 0.894 and 0.447 factors.
+ */
+function billboardBounds(prop: Prop): Box {
+  const { y, left, right, centre } = billboardFrame(prop);
+  const halfWidth = BILLBOARD_SIGN.width / 2 + BILLBOARD_SIGN.frame;
+  const halfHeight = BILLBOARD_SIGN.height / 2 + BILLBOARD_SIGN.frame;
+  const feet = [at(left, y), at(right, y)];
+  return {
+    left: Math.min(centre[0] - 0.894 * halfWidth, ...feet.map((p) => p[0])),
+    right: Math.max(centre[0] + 0.894 * halfWidth, ...feet.map((p) => p[0])),
+    top: centre[1] - 0.447 * halfWidth - halfHeight,
+    bottom: Math.max(centre[1] + 0.447 * halfWidth + halfHeight, ...feet.map((p) => p[1])),
+  };
+}
+
+/** The AI DevCon billboard: the event banner, framed in neon, on two posts. Clicking it opens the event page. */
+function billboard(ctx: Ctx, prop: Prop, t: number) {
+  const { y, left, right, centre } = billboardFrame(prop);
+  poly(
+    ctx,
+    rectPoints({ x: prop.x + 0.3, y: prop.y + 0.4, w: prop.w - 0.4, h: 0.5 }),
+    palette.shadow,
+  );
+  for (const px of [left, right]) {
+    box(
+      ctx,
+      px - 0.07,
+      y - 0.07,
+      0.14,
+      0.14,
+      0,
+      BILLBOARD_HEIGHT + 12,
+      palette.metal,
+      palette.metalShade,
+      palette.metalDark,
+    );
+  }
+  onPlane(ctx, centre, () => {
+    const { width, height, frame } = BILLBOARD_SIGN;
+    ctx.fillStyle = palette.neonPink;
+    ctx.beginPath();
+    ctx.roundRect(
+      -width / 2 - frame,
+      -height / 2 - frame,
+      width + frame * 2,
+      height + frame * 2,
+      5,
+    );
+    ctx.fill();
+    ctx.fillStyle = palette.ink;
+    ctx.beginPath();
+    ctx.roundRect(-width / 2, -height / 2, width, height, 3);
+    ctx.fill();
+    // Until the banner loads, the board stays plain.
+    const image = bannerImage();
+    if (image.complete && image.naturalWidth > 0) {
+      ctx.save();
+      ctx.clip();
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(image, -width / 2, -height / 2, width, height);
+      ctx.restore();
+    }
+    for (let i = 0; i < 12; i++) {
+      ctx.fillStyle = Math.sin(t * 4 - i * 0.7) > 0 ? palette.neonBlue : palette.metalDark;
+      ctx.beginPath();
+      ctx.arc(-width / 2 + 4 + i * ((width - 8) / 11), -height / 2 - 1.5, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    lit(ctx, () =>
+      ctx.rect(-width / 2 - frame, -height / 2 - frame, width + frame * 2, height + frame * 2),
+    );
+  });
+}
+
+// ── Booths ────────────────────────────────────────────────────────────────
+
+/** Each open booth's neon, and the colour its screens glow. */
+const BOOTH_SCHEMES = [
+  { neon: palette.neonBlue, frame: palette.neonPink, screen: palette.glowBlue },
+  { neon: palette.neonPink, frame: palette.neonBlue, screen: palette.glowPink },
+  { neon: palette.neonGold, frame: palette.neonRed, screen: palette.glowBlue },
+  { neon: palette.neonGreen, frame: palette.neonPink, screen: palette.glowPink },
+] as const;
+
+const BOOTH_WALL = 34;
+/** How far above a booth's footprint its sign hangs. */
+export const BOOTH_SIGN_HEIGHT = BOOTH_WALL + 22;
+
+/** A neon diamond over an open booth's sign. */
+function beacon(ctx: Ctx, r: number, color: string) {
+  const shape = () => {
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r * 0.7, 0);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r * 0.7, 0);
+    ctx.closePath();
+  };
+  const m = ctx.getTransform();
+  ctx.save();
+  ctx.shadowBlur = 4 * Math.hypot(m.a, m.b);
+  ctx.shadowColor = color;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  shape();
+  ctx.stroke();
+  ctx.restore();
+  lit(ctx, () => ctx.rect(-r - 2, -r - 2, r * 2 + 4, r * 2 + 4));
+}
+
+/**
+ * A booth: a dark kiosk with a terminal behind each counter and the game's
+ * name in neon over it. Booths with no game yet have their shutters down and
+ * an unlit sign.
+ */
+function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean) {
+  const open = slot.gameId !== undefined;
+  const scheme = BOOTH_SCHEMES[slot.index % BOOTH_SCHEMES.length];
+  const x0 = slot.x + 0.15;
+  const y0 = slot.y + 0.15;
+  const s = 1.7;
+  const x1 = x0 + s;
+  const y1 = y0 + s;
+  const wall = BOOTH_WALL;
+
+  poly(ctx, rectPoints({ x: x0 + 0.35, y: y0 + 0.35, w: s, h: s }), palette.shadow);
+  box(
+    ctx,
+    x0,
+    y0,
+    s,
+    s,
+    0,
+    wall,
+    palette.buildingTop,
+    open ? palette.building : palette.closed,
+    open ? palette.buildingShade : palette.closedShade,
+  );
+
+  // A window and counter on both faces we can see.
+  const windows = [
+    { a: { x: x0 + 0.15, y: y1 }, b: { x: x1 - 0.15, y: y1 }, out: { x: 0, y: 1 } },
+    { a: { x: x1, y: y1 - 0.15 }, b: { x: x1, y: y0 + 0.15 }, out: { x: 1, y: 0 } },
+  ];
+  const glowing: Pt[][] = [];
+  windows.forEach(({ a, b, out }, side) => {
+    const opening = faceQuad(a, b, 0, 1, 9, wall - 7);
+    poly(ctx, opening, palette.opening);
+    if (open) {
+      // A terminal screen, with a line of light scrolling down it.
+      const screen = faceQuad(a, b, 0.2, 0.8, 12, wall - 10);
+      poly(ctx, screen, scheme.screen);
+      const scan = (t * 0.8 + side * 0.5 + slot.index * 0.3) % 1;
+      const z = lerp(wall - 11, 12, scan);
+      poly(ctx, faceQuad(a, b, 0.2, 0.8, z, z + 1.2), scheme.neon);
+      glowing.push(screen);
+    } else {
+      // Shutters down.
+      for (let i = 0; i < 4; i++) {
+        const z = 9 + i * 4.5;
+        poly(ctx, faceQuad(a, b, 0, 1, z, z + 3.2), palette.metalShade);
+      }
+    }
+    const lip = 0.14;
+    const aOut = { x: a.x + out.x * lip, y: a.y + out.y * lip };
+    const bOut = { x: b.x + out.x * lip, y: b.y + out.y * lip };
+    poly(
+      ctx,
+      [at(a.x, a.y, 9), at(b.x, b.y, 9), at(bOut.x, bOut.y, 9), at(aOut.x, aOut.y, 9)],
+      palette.metal,
+    );
+    poly(
+      ctx,
+      [at(aOut.x, aOut.y, 9), at(bOut.x, bOut.y, 9), at(bOut.x, bOut.y, 7), at(aOut.x, aOut.y, 7)],
+      palette.metalDark,
+    );
+  });
+
+  // The roof, with a neon strip round its edge on open booths.
+  box(
+    ctx,
+    x0 - 0.06,
+    y0 - 0.06,
+    s + 0.12,
+    s + 0.12,
+    wall,
+    3,
+    palette.metalShade,
+    palette.metalDark,
+    palette.metalDark,
+  );
+  if (open) {
+    const edges = [
+      faceQuad(
+        { x: x0 - 0.06, y: y1 + 0.06 },
+        { x: x1 + 0.06, y: y1 + 0.06 },
+        0,
+        1,
+        wall,
+        wall + 1.4,
+      ),
+      faceQuad(
+        { x: x1 + 0.06, y: y1 + 0.06 },
+        { x: x1 + 0.06, y: y0 - 0.06 },
+        0,
+        1,
+        wall,
+        wall + 1.4,
+      ),
+    ];
+    for (const edge of edges) poly(ctx, edge, scheme.neon);
+    glowing.push(...edges);
+  }
+  if (glowing.length) lit(ctx, () => glowing.forEach((quad) => trace(ctx, quad)));
+
+  // The sign on the roof, with the game's name on it.
+  const signAt = at(x0 + s / 2, y0 + s / 2, BOOTH_SIGN_HEIGHT - 6);
+  onPlane(ctx, signAt, () => {
+    ctx.fillStyle = palette.metalDark;
+    ctx.fillRect(-20, 2, 2, 12);
+    ctx.fillRect(18, 2, 2, 12);
+    if (open) {
+      ctx.save();
+      ctx.translate(0, -18);
+      beacon(ctx, 8, scheme.neon);
+      ctx.restore();
+      neonSign(ctx, name, 60, 16, scheme.neon, scheme.frame, glow);
+    } else {
+      signBoard(
+        ctx,
+        name,
+        60,
+        16,
+        { board: palette.closed, edge: palette.closedShade, text: palette.muted },
+        glow,
+      );
+    }
+  });
+}
+
+// ── Bounds, for clicks and for fading things in front of the player ───────
+
+export interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/** The screen box a booth and its sign are drawn in. */
+export function boothBounds(slot: BoothSlot): Box {
+  const c = toScreen(slot.x + 1, slot.y + 1);
+  return { left: c.x - 32, right: c.x + 32, top: c.y - BOOTH_SIGN_HEIGHT - 30, bottom: c.y + 18 };
+}
+
+const PROP_HEIGHTS: Record<Prop['kind'], number> = {
+  bar: 84,
+  tower: 132,
+  clinic: 70,
+  'ad-tower': 150,
+  arcade: 60,
+  stall: 40,
+  'noodle-cart': 54,
+  checkpoint: 46,
+  crates: 20,
+  'vending-machine': 30,
+  lamp: LAMP_HEIGHT + 8,
+  'cable-pole': 0,
+  billboard: BILLBOARD_HEIGHT + 40,
+};
+
+/** Roughly the screen box a prop is drawn in. */
+export function propBounds(prop: Prop): Box {
+  if (prop.kind === 'billboard') return billboardBounds(prop);
+  const c = toScreen(prop.x + prop.w / 2, prop.y + prop.h / 2);
+  const half = ((prop.w + prop.h) * 16) / 2;
+  const footprint = ((prop.w + prop.h) * 8) / 2;
+  return {
+    left: c.x - half,
+    right: c.x + half,
+    top: c.y - footprint - PROP_HEIGHTS[prop.kind],
+    bottom: c.y + footprint,
+  };
+}
+
+// ── People ────────────────────────────────────────────────────────────────
 
 function person(
   ctx: Ctx,
@@ -997,713 +1459,6 @@ function person(
   }
 }
 
-function cart(ctx: Ctx, prop: Prop, t: number) {
-  const kind = prop.variant % CART_KINDS.length;
-  const x = prop.x + 0.18;
-  const y = prop.y + 0.3;
-  const w = 0.64;
-  const d = 0.45;
-  const look = visitorLook(prop.x + prop.y);
-  // The vendor stands behind the cart.
-  const vendor = at(prop.x + 0.5, prop.y + 0.12);
-  person(ctx, vendor[0], vendor[1], { ...look, shirt: palette.cream, cap: palette.red });
-  poly(ctx, rectPoints({ x: x + 0.15, y: y + 0.15, w, h: d }), palette.shadow);
-
-  const body =
-    kind === 0
-      ? { top: palette.cream, left: palette.red, right: palette.redShade }
-      : kind === 1
-        ? { top: palette.cream, left: palette.pink, right: palette.pinkShade }
-        : { top: palette.cream, left: palette.blue, right: palette.blueShade };
-  box(ctx, x, y, w, d, 5, 14, body.top, body.left, body.right);
-  stripedWall(ctx, { x, y: y + d }, { x: x + w, y: y + d }, 9, 3, 6, [palette.cream, body.left]);
-  const wheelAt = at(x + w * 0.3, y + d + 0.02, 5);
-  wheel(ctx, wheelAt[0], wheelAt[1], 5);
-  const top = at(x + w / 2, y + d / 2, 19);
-
-  if (kind === 0) {
-    box(
-      ctx,
-      x + 0.06,
-      y + 0.06,
-      w - 0.12,
-      d - 0.12,
-      19,
-      10,
-      'rgba(255,255,255,0.35)',
-      'rgba(255,255,255,0.45)',
-      'rgba(255,255,255,0.3)',
-    );
-    for (let i = 0; i < 9; i++)
-      oval(
-        ctx,
-        top[0] - 8 + (i % 5) * 4,
-        top[1] - 3 - Math.floor(i / 5) * 3 - (i % 2),
-        2,
-        2,
-        palette.cream,
-      );
-    box(ctx, x, y, w, d, 29, 2, palette.red, palette.red, palette.redShade);
-  } else if (kind === 1) {
-    for (let i = 0; i < 3; i++) {
-      const sx = top[0] - 7 + i * 7;
-      const bob = Math.sin(t * 2 + i) * 0.5;
-      stroke(
-        ctx,
-        [
-          [sx, top[1]],
-          [sx, top[1] - 9],
-        ],
-        palette.cream,
-        1,
-      );
-      oval(ctx, sx, top[1] - 13 + bob, 4.5, 4.5, palette.pink);
-      oval(ctx, sx - 1.5, top[1] - 14.5 + bob, 1.8, 1.8, palette.cream);
-    }
-  } else if (kind === 2) {
-    stroke(ctx, [top, [top[0], top[1] - 22]], palette.metalShade, 1.2);
-    dome(ctx, [top[0], top[1] - 18], 0.75, 0, 9, BLUE, 0, 10);
-    for (let i = 0; i < 3; i++)
-      oval(
-        ctx,
-        top[0] - 6 + i * 6,
-        top[1] - 2,
-        2.5,
-        2.5,
-        [palette.pink, palette.cream, palette.woodLight][i],
-      );
-  } else {
-    // A giant drink on the roof.
-    const [cx, cy] = top;
-    poly(
-      ctx,
-      [
-        [cx - 5, cy],
-        [cx + 5, cy],
-        [cx + 7, cy - 16],
-        [cx - 7, cy - 16],
-      ],
-      palette.red,
-    );
-    poly(
-      ctx,
-      [
-        [cx - 5.5, cy - 6],
-        [cx + 5.5, cy - 6],
-        [cx + 6, cy - 10],
-        [cx - 6, cy - 10],
-      ],
-      palette.cream,
-    );
-    oval(ctx, cx, cy - 16, 7, 2, palette.cream);
-    stroke(
-      ctx,
-      [
-        [cx + 1, cy - 16],
-        [cx + 4, cy - 24],
-      ],
-      palette.cream,
-      1.5,
-    );
-  }
-
-  // A little sign above it all.
-  const sign = at(prop.x + 0.5, prop.y + 0.5, kind === 2 ? 50 : 42);
-  onPlane(ctx, sign, () =>
-    signBoard(ctx, CART_KINDS[kind].toUpperCase(), 30, 9, {
-      board: palette.board,
-      edge: palette.woodDark,
-      text: palette.ink,
-    }),
-  );
-}
-
-function ticketBooth(ctx: Ctx, prop: Prop) {
-  const x = prop.x + 0.15;
-  const y = prop.y + 0.15;
-  poly(ctx, rectPoints({ x: x + 0.2, y: y + 0.2, w: 0.7, h: 0.7 }), palette.shadow);
-  box(ctx, x, y, 0.7, 0.7, 0, 26, palette.cream, palette.red, palette.redShade);
-  poly(
-    ctx,
-    [
-      at(x + 0.15, y + 0.7, 10),
-      at(x + 0.55, y + 0.7, 10),
-      at(x + 0.55, y + 0.7, 20),
-      at(x + 0.15, y + 0.7, 20),
-    ],
-    palette.opening,
-  );
-  for (let i = 0; i < 6; i++) {
-    const xa = lerp(x - 0.05, x + 0.75, i / 6);
-    const xb = lerp(x - 0.05, x + 0.75, (i + 1) / 6);
-    poly(
-      ctx,
-      [at(xa, y + 0.7, 23), at(xb, y + 0.7, 23), at(xb, y + 0.95, 17), at(xa, y + 0.95, 17)],
-      i % 2 ? palette.cream : palette.blue,
-    );
-  }
-  box(ctx, x - 0.05, y - 0.05, 0.8, 0.8, 26, 3, palette.blue, palette.blueShade, palette.blueShade);
-  onPlane(ctx, at(x + 0.35, y + 0.35, 38), () =>
-    signBoard(ctx, 'TICKETS', 28, 9, { board: palette.gold, edge: palette.red, text: palette.red }),
-  );
-}
-
-function bench(ctx: Ctx, prop: Prop) {
-  const x = prop.x + 0.12;
-  const y = prop.y + 0.4;
-  for (const lx of [x + 0.08, x + 0.68])
-    box(ctx, lx, y + 0.05, 0.05, 0.2, 0, 6, palette.woodDark, palette.woodDark, palette.woodDark);
-  box(ctx, x, y, 0.76, 0.26, 6, 2, palette.woodLight, palette.wood, palette.woodDark);
-  box(ctx, x, y - 0.02, 0.76, 0.06, 8, 7, palette.woodLight, palette.wood, palette.woodDark);
-}
-
-function planter(ctx: Ctx, prop: Prop) {
-  const c = at(prop.x + 0.5, prop.y + 0.5);
-  oval(ctx, c[0] + 3, c[1] + 1, 10, 4, palette.shadow);
-  box(
-    ctx,
-    prop.x + 0.28,
-    prop.y + 0.28,
-    0.44,
-    0.44,
-    0,
-    8,
-    palette.creamShade,
-    palette.cream,
-    palette.creamShade,
-  );
-  oval(ctx, c[0] - 3, c[1] - 13, 5, 5, palette.hedge);
-  oval(ctx, c[0] + 3, c[1] - 13, 5, 5, palette.hedgeDark);
-  oval(ctx, c[0], c[1] - 17, 5, 5, palette.hedgeLight);
-}
-
-function balloons(ctx: Ctx, prop: Prop, t: number) {
-  const c = at(prop.x + 0.5, prop.y + 0.5);
-  oval(ctx, c[0] + 2, c[1] + 1, 5, 2, palette.shadow);
-  box(
-    ctx,
-    prop.x + 0.42,
-    prop.y + 0.42,
-    0.16,
-    0.16,
-    0,
-    4,
-    palette.blue,
-    palette.blueShade,
-    palette.blueShade,
-  );
-  for (let i = 0; i < 3; i++) {
-    const bob = Math.sin(t * 1.8 + i + prop.x) * 1.5;
-    const bx = c[0] - 6 + i * 6;
-    const by = c[1] - 40 - (i === 1 ? 7 : 0) + bob;
-    const color = palette.balloons[(i + prop.x) % palette.balloons.length];
-    ctx.strokeStyle = palette.metalShade;
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(c[0], c[1] - 4);
-    ctx.quadraticCurveTo(bx, by + 18, bx, by + 7);
-    ctx.stroke();
-    oval(ctx, bx, by, 5, 6.5, color);
-    oval(ctx, bx - 1.8, by - 2.5, 1.4, 2, 'rgba(255,255,255,0.6)');
-    poly(
-      ctx,
-      [
-        [bx - 1, by + 7],
-        [bx + 1, by + 7],
-        [bx, by + 6],
-      ],
-      color,
-    );
-  }
-}
-
-/** How high a billboard's sign stands, to the bottom of its board. */
-const BILLBOARD_HEIGHT = 40;
-
-/**
- * The billboard's sign, in plane-local pixels: the banner plus its purple frame.
- * The board keeps the banner image's shape, 4 by 1.
- */
-const BILLBOARD_SIGN = { width: 144, height: 36, frame: 3 };
-
-let banner: HTMLImageElement | undefined;
-
-/** The AI DevCon banner, loaded the first time the billboard is drawn. */
-function bannerImage(): HTMLImageElement {
-  if (!banner) {
-    banner = new Image();
-    banner.src = bannerUrl;
-  }
-  return banner;
-}
-
-/** Where a billboard's posts stand, and the point its sign is centred on. */
-function billboardFrame(prop: Prop) {
-  const y = prop.y + 0.5;
-  const left = prop.x + 0.35;
-  const right = prop.x + prop.w - 0.35;
-  return { y, left, right, centre: at((left + right) / 2, y, BILLBOARD_HEIGHT + 18) };
-}
-
-/**
- * The screen box a billboard covers, sign and posts, for clicks and fading.
- * The sign sits on a slanted plane (see onPlane), so its corners are mapped
- * with the same 0.894 and 0.447 factors.
- */
-function billboardBounds(prop: Prop): Box {
-  const { y, left, right, centre } = billboardFrame(prop);
-  const halfWidth = BILLBOARD_SIGN.width / 2 + BILLBOARD_SIGN.frame;
-  const halfHeight = BILLBOARD_SIGN.height / 2 + BILLBOARD_SIGN.frame;
-  const feet = [at(left, y), at(right, y)];
-  return {
-    left: Math.min(centre[0] - 0.894 * halfWidth, ...feet.map((p) => p[0])),
-    right: Math.max(centre[0] + 0.894 * halfWidth, ...feet.map((p) => p[0])),
-    top: centre[1] - 0.447 * halfWidth - halfHeight,
-    bottom: Math.max(centre[1] + 0.447 * halfWidth + halfHeight, ...feet.map((p) => p[1])),
-  };
-}
-
-/** The AI DevCon billboard: the event banner, lit, on two posts. Clicking it opens the event page. */
-function billboard(ctx: Ctx, prop: Prop, t: number) {
-  const { y, left, right, centre } = billboardFrame(prop);
-  poly(
-    ctx,
-    rectPoints({ x: prop.x + 0.3, y: prop.y + 0.4, w: prop.w - 0.4, h: 0.5 }),
-    palette.shadow,
-  );
-  for (const px of [left, right]) {
-    box(
-      ctx,
-      px - 0.07,
-      y - 0.07,
-      0.14,
-      0.14,
-      0,
-      BILLBOARD_HEIGHT + 12,
-      palette.woodLight,
-      palette.wood,
-      palette.woodDark,
-    );
-  }
-  onPlane(ctx, centre, () => {
-    const { width, height, frame } = BILLBOARD_SIGN;
-    ctx.fillStyle = palette.purple;
-    ctx.beginPath();
-    ctx.roundRect(
-      -width / 2 - frame,
-      -height / 2 - frame,
-      width + frame * 2,
-      height + frame * 2,
-      5,
-    );
-    ctx.fill();
-    ctx.fillStyle = palette.ink;
-    ctx.beginPath();
-    ctx.roundRect(-width / 2, -height / 2, width, height, 3);
-    ctx.fill();
-    // Until the banner loads, the board stays plain.
-    const image = bannerImage();
-    if (image.complete && image.naturalWidth > 0) {
-      ctx.save();
-      ctx.clip();
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(image, -width / 2, -height / 2, width, height);
-      ctx.restore();
-    }
-    for (let i = 0; i < 12; i++) {
-      ctx.fillStyle = Math.sin(t * 4 - i * 0.7) > 0 ? palette.cream : palette.goldShade;
-      ctx.beginPath();
-      ctx.arc(-width / 2 + 4 + i * ((width - 8) / 11), -height / 2 - 1.5, 1.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-}
-
-/** How high the top of a bunting pole is. */
-const POLE_HEIGHT = 44;
-
-function buntingPole(ctx: Ctx, prop: Prop) {
-  const [x, y] = at(prop.x + 0.5, prop.y + 0.5);
-  oval(ctx, x + 2, y + 1, 4, 1.6, palette.shadow);
-  poly(
-    ctx,
-    [
-      [x - 1.3, y],
-      [x + 1.3, y],
-      [x + 1.3, y - POLE_HEIGHT],
-      [x - 1.3, y - POLE_HEIGHT],
-    ],
-    palette.cream,
-  );
-  for (let z = 4; z < POLE_HEIGHT; z += 8)
-    poly(
-      ctx,
-      [
-        [x - 1.3, y - z],
-        [x + 1.3, y - z - 2],
-        [x + 1.3, y - z - 5],
-        [x - 1.3, y - z - 3],
-      ],
-      palette.red,
-    );
-  knob(ctx, x, y - POLE_HEIGHT - 1);
-}
-
-/** Bunting between the poles, skipping any strung outside the view. */
-export function drawBunting(ctx: Ctx, map: MidwayMap, t: number, view: Box) {
-  map.bunting.forEach(([a, b], n) => {
-    const p = at(a.x + 0.5, a.y + 0.5, POLE_HEIGHT - 2);
-    const q = at(b.x + 0.5, b.y + 0.5, POLE_HEIGHT - 2);
-    if (Math.max(p[0], q[0]) < view.left || Math.min(p[0], q[0]) > view.right) return;
-    if (Math.max(p[1], q[1]) + 20 < view.top || Math.min(p[1], q[1]) > view.bottom) return;
-    const sag = Math.hypot(q[0] - p[0], q[1] - p[1]) * 0.12;
-    const points: Pt[] = [];
-    const count = 12;
-    for (let i = 0; i <= count; i++) {
-      const s = i / count;
-      points.push([lerp(p[0], q[0], s), lerp(p[1], q[1], s) + 4 * sag * s * (1 - s)]);
-    }
-    stroke(ctx, points, palette.woodDark, 0.6);
-    flags(ctx, points, t, 4, n);
-  });
-}
-
-function ferrisWheel(ctx: Ctx, prop: Prop, t: number) {
-  const cx = prop.x + prop.w / 2;
-  const cy = prop.y + prop.h / 2;
-  const radius = 60;
-  const hubZ = 76;
-  const spread = 0.28;
-  const turn = t * 0.2;
-  const cars = 10;
-  const hubAt = (offset: number) => at(cx, cy + offset, hubZ);
-  const onWheel = (offset: number, angle: number, r = radius): Pt => {
-    const [hx, hy] = hubAt(offset);
-    return [
-      hx + Math.cos(angle) * r * 0.894,
-      hy + Math.cos(angle) * r * 0.447 - Math.sin(angle) * r,
-    ];
-  };
-  const ring = (offset: number, r: number, color: string, width: number) => {
-    const points: Pt[] = [];
-    for (let i = 0; i <= 48; i++) points.push(onWheel(offset, (i / 48) * Math.PI * 2, r));
-    stroke(ctx, points, color, width);
-  };
-  const legs = (offset: number, color: string) => {
-    stroke(ctx, [at(cx - 1.4, cy + offset), hubAt(offset), at(cx + 1.4, cy + offset)], color, 4.5);
-  };
-
-  const base = at(cx, cy);
-  oval(ctx, base[0] + 10, base[1] + 4, 44, 14, palette.shadow);
-  legs(-spread - 0.15, palette.creamShade);
-  for (const side of [-spread, spread]) {
-    if (side > 0) {
-      // The cars hang between the two rims.
-      for (let i = 0; i < cars; i++) {
-        const angle = turn + (i / cars) * Math.PI * 2;
-        const [gx, gy] = onWheel(0, angle);
-        stroke(
-          ctx,
-          [
-            [gx, gy],
-            [gx, gy + 4],
-          ],
-          palette.metalShade,
-          1,
-        );
-        ctx.fillStyle = palette.red;
-        ctx.beginPath();
-        ctx.roundRect(gx - 5, gy + 4, 10, 8, 2);
-        ctx.fill();
-        poly(
-          ctx,
-          [
-            [gx - 6, gy + 4],
-            [gx + 6, gy + 4],
-            [gx + 4, gy + 1.5],
-            [gx - 4, gy + 1.5],
-          ],
-          palette.gold,
-        );
-        poly(
-          ctx,
-          [
-            [gx - 3.5, gy + 6],
-            [gx + 3.5, gy + 6],
-            [gx + 3.5, gy + 8.5],
-            [gx - 3.5, gy + 8.5],
-          ],
-          palette.cream,
-        );
-      }
-    }
-    for (let i = 0; i < cars; i++) {
-      const angle = turn + (i / cars) * Math.PI * 2;
-      stroke(ctx, [hubAt(side), onWheel(side, angle)], palette.cream, 1.4);
-    }
-    ring(side, radius * 0.6, palette.gold, 4);
-    ring(side, radius, side > 0 ? palette.blue : palette.blueShade, 4.5);
-    if (side > 0)
-      for (let i = 0; i < cars * 2; i++) {
-        const [lx, ly] = onWheel(side, turn + (i / (cars * 2)) * Math.PI * 2);
-        bulb(ctx, lx, ly, 1.3, Math.sin(t * 2 + i * 0.9) > -0.7);
-      }
-  }
-  stroke(ctx, [hubAt(-spread), hubAt(spread)], palette.woodDark, 4);
-  const hub = hubAt(spread);
-  oval(ctx, hub[0], hub[1], 7, 7, palette.wood);
-  oval(ctx, hub[0], hub[1], 3.5, 3.5, palette.woodDark);
-  legs(spread + 0.15, palette.cream);
-  box(ctx, cx - 0.6, cy - 0.5, 1.2, 1, 0, 4, palette.creamShade, palette.cream, palette.creamShade);
-}
-
-// ── Booths ────────────────────────────────────────────────────────────────
-
-const BOOTH_SCHEMES = [
-  {
-    wall: palette.gold,
-    wallShade: palette.goldShade,
-    awning: [palette.blue, palette.cream],
-    awningShade: [palette.blueShade, palette.creamShade],
-  },
-  {
-    wall: palette.cream,
-    wallShade: palette.creamShade,
-    awning: [palette.red, palette.cream],
-    awningShade: [palette.redShade, palette.creamShade],
-  },
-  {
-    wall: palette.sky2,
-    wallShade: palette.blue,
-    awning: [palette.gold, palette.cream],
-    awningShade: [palette.goldShade, palette.creamShade],
-  },
-  {
-    wall: palette.pink,
-    wallShade: palette.pinkShade,
-    awning: [palette.red, palette.gold],
-    awningShade: [palette.redShade, palette.goldShade],
-  },
-] as const;
-const CLOSED_SCHEME = {
-  wall: palette.closed,
-  wallShade: palette.closedShade,
-  awning: [palette.closed, palette.metal],
-  awningShade: [palette.closedShade, palette.metalShade],
-} as const;
-
-const BOOTH_WALL = 34;
-/** How far above a booth's footprint its sign hangs. */
-export const BOOTH_SIGN_HEIGHT = BOOTH_WALL + 22;
-
-function target(ctx: Ctx, r: number) {
-  const rings = [palette.red, palette.cream, palette.red, palette.cream];
-  rings.forEach((color, i) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * (1 - i / rings.length), 0, Math.PI * 2);
-    ctx.fill();
-  });
-}
-
-function booth(ctx: Ctx, slot: BoothSlot, name: string, t: number, glow: boolean) {
-  const open = slot.gameId !== undefined;
-  const scheme = open ? BOOTH_SCHEMES[slot.index % BOOTH_SCHEMES.length] : CLOSED_SCHEME;
-  const x0 = slot.x + 0.15;
-  const y0 = slot.y + 0.15;
-  const s = 1.7;
-  const x1 = x0 + s;
-  const y1 = y0 + s;
-  const wall = BOOTH_WALL;
-
-  poly(ctx, rectPoints({ x: x0 + 0.35, y: y0 + 0.35, w: s, h: s }), palette.shadow);
-  box(ctx, x0, y0, s, s, 0, wall, scheme.wall, scheme.wall, scheme.wallShade);
-
-  // A window and counter on both faces we can see.
-  const windows = [
-    { a: { x: x0 + 0.15, y: y1 }, b: { x: x1 - 0.15, y: y1 }, out: { x: 0, y: 1 } },
-    { a: { x: x1, y: y1 - 0.15 }, b: { x: x1, y: y0 + 0.15 }, out: { x: 1, y: 0 } },
-  ];
-  windows.forEach(({ a, b, out }, side) => {
-    poly(
-      ctx,
-      [at(a.x, a.y, 9), at(b.x, b.y, 9), at(b.x, b.y, wall - 7), at(a.x, a.y, wall - 7)],
-      palette.opening,
-    );
-    if (open) {
-      for (let i = 0; i < 4; i++) {
-        const p = at(lerp(a.x, b.x, (i + 0.5) / 4), lerp(a.y, b.y, (i + 0.5) / 4), 13);
-        const hop = Math.sin(t * 2 + i + slot.index + side) > 0.9 ? 1.5 : 0;
-        const color = palette.balloons[(i + side + slot.index) % palette.balloons.length];
-        oval(ctx, p[0], p[1] - hop, 2.6, 2.6, color);
-        oval(ctx, p[0] - 1.6, p[1] - 2.4 - hop, 1, 1, color);
-        oval(ctx, p[0] + 1.6, p[1] - 2.4 - hop, 1, 1, color);
-      }
-    } else {
-      // Shutters down.
-      for (let i = 0; i < 4; i++) {
-        const z = 9 + i * 3;
-        poly(
-          ctx,
-          [at(a.x, a.y, z), at(b.x, b.y, z), at(b.x, b.y, z + 2.2), at(a.x, a.y, z + 2.2)],
-          palette.metalShade,
-        );
-      }
-    }
-    const lip = 0.14;
-    const aOut = { x: a.x + out.x * lip, y: a.y + out.y * lip };
-    const bOut = { x: b.x + out.x * lip, y: b.y + out.y * lip };
-    poly(
-      ctx,
-      [at(a.x, a.y, 9), at(b.x, b.y, 9), at(bOut.x, bOut.y, 9), at(aOut.x, aOut.y, 9)],
-      palette.woodLight,
-    );
-    poly(
-      ctx,
-      [at(aOut.x, aOut.y, 9), at(bOut.x, bOut.y, 9), at(bOut.x, bOut.y, 7), at(aOut.x, aOut.y, 7)],
-      palette.woodDark,
-    );
-  });
-
-  box(
-    ctx,
-    x0 - 0.06,
-    y0 - 0.06,
-    s + 0.12,
-    s + 0.12,
-    wall,
-    3,
-    scheme.wall,
-    scheme.wallShade,
-    scheme.wallShade,
-  );
-
-  // Striped awnings over each window.
-  const reach = open ? 0.42 : 0.12;
-  const strips = 8;
-  for (let i = 0; i < strips; i++) {
-    const ya = lerp(y1 + 0.06, y0 - 0.06, i / strips);
-    const yb = lerp(y1 + 0.06, y0 - 0.06, (i + 1) / strips);
-    poly(
-      ctx,
-      [
-        at(x1 + 0.06, ya, wall),
-        at(x1 + 0.06, yb, wall),
-        at(x1 + 0.06 + reach, yb, wall - 8),
-        at(x1 + 0.06 + reach, ya, wall - 8),
-      ],
-      scheme.awningShade[i % 2],
-    );
-  }
-  scallops(
-    ctx,
-    { x: x1 + 0.06 + reach, y: y1 + 0.06 },
-    { x: x1 + 0.06 + reach, y: y0 - 0.06 },
-    wall - 8,
-    strips,
-    2.5,
-    scheme.awningShade,
-  );
-  for (let i = 0; i < strips; i++) {
-    const xa = lerp(x0 - 0.06, x1 + 0.06, i / strips);
-    const xb = lerp(x0 - 0.06, x1 + 0.06, (i + 1) / strips);
-    poly(
-      ctx,
-      [
-        at(xa, y1 + 0.06, wall),
-        at(xb, y1 + 0.06, wall),
-        at(xb, y1 + 0.06 + reach, wall - 8),
-        at(xa, y1 + 0.06 + reach, wall - 8),
-      ],
-      scheme.awning[i % 2],
-    );
-  }
-  scallops(
-    ctx,
-    { x: x0 - 0.06, y: y1 + 0.06 + reach },
-    { x: x1 + 0.06, y: y1 + 0.06 + reach },
-    wall - 8,
-    strips,
-    2.5,
-    scheme.awning,
-  );
-
-  // The sign on the roof, with the game's name on it.
-  const signAt = at(x0 + s / 2, y0 + s / 2, BOOTH_SIGN_HEIGHT - 6);
-  onPlane(ctx, signAt, () => {
-    ctx.fillStyle = palette.woodDark;
-    ctx.fillRect(-20, 2, 2, 12);
-    ctx.fillRect(18, 2, 2, 12);
-    if (open) {
-      ctx.save();
-      ctx.translate(0, -18);
-      target(ctx, 9);
-      ctx.restore();
-    }
-    signBoard(
-      ctx,
-      name,
-      60,
-      16,
-      open
-        ? { board: palette.cream, edge: palette.red, text: palette.red }
-        : { board: palette.metal, edge: palette.closedShade, text: palette.closedShade },
-      glow,
-    );
-    if (open) {
-      for (let i = 0; i < 8; i++)
-        bulb(ctx, -28 + i * (56 / 7), -10, 1.2, Math.sin(t * 5 + i * 1.3) > -0.2);
-    }
-  });
-}
-
-// ── Bounds, for clicks and for fading things in front of the player ───────
-
-export interface Box {
-  left: number;
-  right: number;
-  top: number;
-  bottom: number;
-}
-
-/** The screen box a booth and its sign are drawn in. */
-export function boothBounds(slot: BoothSlot): Box {
-  const c = toScreen(slot.x + 1, slot.y + 1);
-  return { left: c.x - 32, right: c.x + 32, top: c.y - BOOTH_SIGN_HEIGHT - 30, bottom: c.y + 18 };
-}
-
-const PROP_HEIGHTS: Record<Prop['kind'], number> = {
-  'big-top': 100,
-  'round-tent': 80,
-  'peaked-tent': 56,
-  'ferris-wheel': 150,
-  carousel: 86,
-  wagon: 38,
-  cart: 50,
-  'ticket-booth': 46,
-  bench: 16,
-  planter: 22,
-  balloons: 52,
-  'bunting-pole': 0,
-  billboard: BILLBOARD_HEIGHT + 40,
-};
-
-/** Roughly the screen box a prop is drawn in. */
-export function propBounds(prop: Prop): Box {
-  if (prop.kind === 'billboard') return billboardBounds(prop);
-  const c = toScreen(prop.x + prop.w / 2, prop.y + prop.h / 2);
-  const half = ((prop.w + prop.h) * 16) / 2;
-  const footprint = ((prop.w + prop.h) * 8) / 2;
-  return {
-    left: c.x - half,
-    right: c.x + half,
-    top: c.y - footprint - PROP_HEIGHTS[prop.kind],
-    bottom: c.y + footprint,
-  };
-}
-
-// ── People ────────────────────────────────────────────────────────────────
-
 export interface Look {
   skin: string;
   hair: string;
@@ -1723,7 +1478,7 @@ export function visitorLook(n: number): Look {
 
 export const PLAYER_LOOK: Look = {
   skin: palette.skins[0],
-  hair: palette.hairs[2],
+  hair: palette.hairs[0],
   shirt: palette.red,
   pants: palette.pants[0],
   cap: palette.gold,
@@ -1754,11 +1509,12 @@ export function archBounds(map: MidwayMap): Box {
   return { left: left.x, right: right.x, top: right.y - ARCH_HEIGHT - 26, bottom: left.y };
 }
 
+/** The gate into the street: two steel pillars with neon strips, and the sign between them. */
 export function drawArch(ctx: Ctx, map: MidwayMap, t: number) {
   const y = map.height - 0.75;
   const left = map.avenueX + ARCH_LEFT;
   const right = map.avenueX + ARCH_RIGHT;
-  for (const px of [left, right])
+  for (const px of [left, right]) {
     box(
       ctx,
       px,
@@ -1767,51 +1523,59 @@ export function drawArch(ctx: Ctx, map: MidwayMap, t: number) {
       0.26,
       0,
       ARCH_HEIGHT,
-      palette.woodLight,
-      palette.wood,
-      palette.woodDark,
+      palette.metal,
+      palette.metalShade,
+      palette.metalDark,
     );
+    const strip = faceQuad(
+      { x: px + 0.1, y: y + 0.11 },
+      { x: px + 0.16, y: y + 0.11 },
+      0,
+      1,
+      6,
+      ARCH_HEIGHT - 4,
+    );
+    poly(ctx, strip, palette.neonPink);
+    lit(ctx, () => trace(ctx, strip));
+  }
   const centre = at((left + right + 0.26) / 2, y, ARCH_HEIGHT + 2);
   onPlane(ctx, centre, () => {
-    ctx.fillStyle = palette.gold;
-    ctx.beginPath();
-    ctx.ellipse(0, -10, 18, 14, 0, Math.PI, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = palette.red;
-    ctx.beginPath();
-    ctx.ellipse(0, -10, 12, 9, 0, Math.PI, Math.PI * 2);
-    ctx.fill();
-    neonSign(ctx, 'TESSL CARNIVAL', 92, 20);
+    ctx.save();
+    ctx.translate(0, -19);
+    neonSign(ctx, 'TESSL CARNIVAL', 56, 9, palette.neonGold, palette.neonPink);
+    ctx.restore();
+    neonSign(ctx, 'CHIBA CITY', 92, 20, palette.neonPink, palette.neonBlue);
     for (let i = 0; i < 14; i++)
       bulb(ctx, -44 + i * (88 / 13), 13.5, 1.3, Math.sin(t * 5 - i * 0.8) > 0);
   });
   for (const px of [left, right]) {
-    const top = at(px + 0.13, y - 0.02, ARCH_HEIGHT);
-    flag(ctx, top[0], top[1], t + px, palette.red);
+    const top = at(px + 0.13, y - 0.02, ARCH_HEIGHT + 2);
+    neonDot(ctx, top[0], top[1], 1.8, palette.neonRed, Math.sin(t * 2 + px) > -0.3);
   }
 }
 
 // ── The sky ───────────────────────────────────────────────────────────────
 
-export interface Cloud {
+export interface Smog {
   x: number;
   y: number;
   size: number;
   speed: number;
 }
 
-export function drawCloud(ctx: Ctx, x: number, y: number, size: number) {
-  ctx.fillStyle = palette.cloud;
+/** A long, low bank of smog drifting over the city. */
+export function drawSmog(ctx: Ctx, x: number, y: number, size: number) {
+  ctx.globalAlpha = 0.7;
+  ctx.fillStyle = palette.smog;
   ctx.beginPath();
-  ctx.roundRect(x - 30 * size, y - 8 * size, 60 * size, 12 * size, 6 * size);
-  ctx.arc(x - 14 * size, y - 8 * size, 11 * size, 0, Math.PI * 2);
-  ctx.arc(x + 4 * size, y - 13 * size, 15 * size, 0, Math.PI * 2);
-  ctx.arc(x + 20 * size, y - 6 * size, 9 * size, 0, Math.PI * 2);
+  ctx.roundRect(x - 40 * size, y - 6 * size, 80 * size, 8 * size, 4 * size);
+  ctx.roundRect(x - 22 * size, y - 11 * size, 46 * size, 8 * size, 4 * size);
   ctx.fill();
-  ctx.fillStyle = palette.cloudShade;
+  ctx.fillStyle = palette.smogShade;
   ctx.beginPath();
-  ctx.roundRect(x - 30 * size, y, 60 * size, 4 * size, 2 * size);
+  ctx.roundRect(x - 40 * size, y + 1 * size, 80 * size, 3 * size, 1.5 * size);
   ctx.fill();
+  ctx.globalAlpha = 1;
 }
 
 export interface Floater {
@@ -1821,63 +1585,77 @@ export interface Floater {
   color: string;
 }
 
-/** Balloons someone let go of, drifting up into the sky. */
+/** Little drones lifting off the street into the smog, their lights blinking. */
 export function drawFloaters(ctx: Ctx, floaters: readonly Floater[]) {
   for (const f of floaters) {
     ctx.globalAlpha = Math.max(0, Math.min(1, 6 - f.age));
     const sway = Math.sin(f.age * 2) * 3;
-    ctx.strokeStyle = palette.metalShade;
-    ctx.lineWidth = 0.8;
-    ctx.beginPath();
-    ctx.moveTo(f.x + sway, f.y + 7);
-    ctx.quadraticCurveTo(f.x + sway - 3, f.y + 13, f.x + sway, f.y + 18);
-    ctx.stroke();
-    oval(ctx, f.x + sway, f.y, 5, 6.5, f.color);
-    oval(ctx, f.x + sway - 1.8, f.y - 2.5, 1.4, 2, 'rgba(255,255,255,0.6)');
+    const x = f.x + sway;
+    stroke(
+      ctx,
+      [
+        [x - 7, f.y - 2],
+        [x + 7, f.y - 2],
+      ],
+      palette.metalShade,
+      1,
+    );
+    oval(ctx, x - 7, f.y - 2.5, 3, 0.8, palette.metal);
+    oval(ctx, x + 7, f.y - 2.5, 3, 0.8, palette.metal);
+    oval(ctx, x, f.y, 4, 2.2, palette.metalDark);
+    neonDot(ctx, x, f.y + 1.5, 1, f.color, Math.sin(f.age * 8) > -0.4);
   }
   ctx.globalAlpha = 1;
+}
+
+/** How many raindrops fall across the view at once. */
+const RAINDROPS = 140;
+
+/** Rain slanting down across the view. Cheap: one path of short lines. */
+export function drawRain(ctx: Ctx, view: Box, t: number) {
+  const w = view.right - view.left;
+  const h = view.bottom - view.top + 20;
+  ctx.strokeStyle = palette.rain;
+  ctx.lineWidth = 0.7;
+  ctx.beginPath();
+  for (let i = 0; i < RAINDROPS; i++) {
+    const fall = (hash(i, 0, 3) + t * (0.7 + hash(i, 1, 3) * 0.4)) % 1;
+    const x = view.left + (((((hash(i, 2, 3) - fall * 0.1) * w) % w) + w) % w);
+    const y = view.top - 10 + fall * h;
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - 1.5, y + 8);
+  }
+  ctx.stroke();
 }
 
 // ── Everything else ───────────────────────────────────────────────────────
 
 export function drawProp(ctx: Ctx, prop: Prop, t: number) {
   switch (prop.kind) {
-    case 'big-top':
-      return bigTop(ctx, prop, t);
-    case 'round-tent': {
-      const colors = TENT_COLORS[prop.variant % TENT_COLORS.length];
-      return roundTent(
-        ctx,
-        prop.x + prop.w / 2,
-        prop.y + prop.h / 2,
-        1.55,
-        30,
-        34,
-        colors,
-        t,
-        prop.variant % 2 ? palette.blue : palette.gold,
-      );
-    }
-    case 'peaked-tent':
-      return peakedTent(ctx, prop, t);
-    case 'ferris-wheel':
-      return ferrisWheel(ctx, prop, t);
-    case 'carousel':
-      return carousel(ctx, prop, t);
-    case 'wagon':
-      return wagon(ctx, prop);
-    case 'cart':
-      return cart(ctx, prop, t);
-    case 'ticket-booth':
-      return ticketBooth(ctx, prop);
-    case 'bench':
-      return bench(ctx, prop);
-    case 'planter':
-      return planter(ctx, prop);
-    case 'balloons':
-      return balloons(ctx, prop, t);
-    case 'bunting-pole':
-      return buntingPole(ctx, prop);
+    case 'bar':
+      return bar(ctx, prop, t);
+    case 'tower':
+      return tower(ctx, prop, t);
+    case 'clinic':
+      return clinic(ctx, prop, t);
+    case 'ad-tower':
+      return adTower(ctx, prop, t);
+    case 'arcade':
+      return arcade(ctx, prop, t);
+    case 'stall':
+      return stall(ctx, prop, t);
+    case 'noodle-cart':
+      return noodleCart(ctx, prop, t);
+    case 'checkpoint':
+      return checkpoint(ctx, prop, t);
+    case 'crates':
+      return crates(ctx, prop);
+    case 'vending-machine':
+      return vendingMachine(ctx, prop, t);
+    case 'lamp':
+      return lamp(ctx, prop);
+    case 'cable-pole':
+      return cablePole(ctx, prop);
     case 'billboard':
       return billboard(ctx, prop, t);
   }

@@ -27,7 +27,7 @@ export interface Rect {
   h: number;
 }
 
-export type Ground = 'grass' | 'path';
+export type Ground = 'lot' | 'street';
 
 export interface BoothSlot extends Rect {
   index: number;
@@ -36,23 +36,23 @@ export interface BoothSlot extends Rect {
 }
 
 export type PropKind =
-  | 'big-top'
-  | 'round-tent'
-  | 'peaked-tent'
-  | 'ferris-wheel'
-  | 'carousel'
-  | 'wagon'
-  | 'cart'
-  | 'ticket-booth'
-  | 'bench'
-  | 'planter'
-  | 'balloons'
-  | 'bunting-pole'
+  | 'bar'
+  | 'tower'
+  | 'clinic'
+  | 'ad-tower'
+  | 'arcade'
+  | 'stall'
+  | 'noodle-cart'
+  | 'checkpoint'
+  | 'crates'
+  | 'vending-machine'
+  | 'lamp'
+  | 'cable-pole'
   | 'billboard';
 
 export interface Prop extends Rect {
   kind: PropKind;
-  /** Picks a colour scheme, or which kind of cart. */
+  /** Picks a colour scheme, or what a noodle cart sells. */
   variant: number;
 }
 
@@ -65,14 +65,14 @@ export interface MidwayMap {
   paths: Rect[];
   booths: BoothSlot[];
   props: Prop[];
-  /** Pairs of poles with a string of bunting hung between them. */
-  bunting: [Point, Point][];
+  /** Pairs of poles with power cables slung between them. */
+  cables: [Point, Point][];
   /** The first x of the two-tile avenue; the gate sits at its south end. */
   avenueX: number;
   spawn: Point;
 }
 
-export const CART_KINDS = ['Popcorn', 'Cotton candy', 'Ice cream', 'Drinks'] as const;
+export const CART_KINDS = ['Noodles', 'Yakitori', 'Soba', 'Tea'] as const;
 
 const MAP_WIDTH = 24;
 const AVENUE_X = 11;
@@ -95,8 +95,8 @@ export function seededRandom(seed: number): () => number {
 /**
  * Lays out the midway for a list of games. Booths line both sides of the
  * avenue, two per row starting by the gate, and the avenue grows as games are
- * added. Slots without a game become "coming soon" booths. Tents, rides and
- * carts fill the space around them.
+ * added. Slots without a game become "coming soon" booths. Bars, towers, clinics
+ * and street stalls fill the space around them.
  */
 export function layoutMidway(gameIds: readonly string[]): MidwayMap {
   const rows = Math.max(MIN_ROWS, Math.ceil(gameIds.length / 2));
@@ -104,7 +104,7 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
   const entrance = avenueEnd + 2;
   const width = MAP_WIDTH;
   const height = entrance + 6;
-  const ground: Ground[] = new Array(width * height).fill('grass');
+  const ground: Ground[] = new Array(width * height).fill('lot');
   const blocked: boolean[] = new Array(width * height).fill(false);
 
   const block = (area: Rect) => {
@@ -113,7 +113,7 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     }
   };
 
-  // A hedge runs round the edge; the outermost ring of tiles is the hedge.
+  // A concrete wall runs round the edge; the outermost ring of tiles is the wall.
   block({ x: 0, y: 0, w: width, h: 1 });
   block({ x: 0, y: height - 1, w: width, h: 1 });
   block({ x: 0, y: 0, w: 1, h: height });
@@ -127,7 +127,7 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
   ];
   for (const path of paths) {
     for (let y = path.y; y < path.y + path.h; y++) {
-      for (let x = path.x; x < path.x + path.w; x++) ground[y * width + x] = 'path';
+      for (let x = path.x; x < path.x + path.w; x++) ground[y * width + x] = 'street';
     }
   }
 
@@ -137,16 +137,16 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     block({ x, y, w, h });
   };
 
-  // Along the back: tents and rides round the big top at the head of the avenue.
-  add('round-tent', 1, 1, 4, 4, 0);
-  add('ferris-wheel', 6, 1, 4, 3);
-  add('big-top', AVENUE_X - 1, 1, 4, 4);
-  add('peaked-tent', 15, 1, 4, 3, 0);
-  add('round-tent', 19, 1, 4, 4, 1);
-  add('planter', 5, 5);
-  add('planter', 9, 5);
-  add('planter', 14, 5);
-  add('balloons', 18, 5);
+  // Along the back: towers, an ad tower and a clinic round the bar at the head of the avenue.
+  add('tower', 1, 1, 4, 4, 0);
+  add('ad-tower', 6, 1, 4, 3);
+  add('bar', AVENUE_X - 1, 1, 4, 4);
+  add('clinic', 15, 1, 4, 3, 0);
+  add('tower', 19, 1, 4, 4, 1);
+  add('vending-machine', 5, 5);
+  add('vending-machine', 9, 5);
+  add('vending-machine', 14, 5);
+  add('lamp', 18, 5);
 
   const booths: BoothSlot[] = [];
   for (let index = 0; index < rows * 2; index++) {
@@ -163,55 +163,55 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     block(booth);
   }
 
-  // Poles either side of the avenue between booth rows, with bunting strung
+  // Poles either side of the avenue between booth rows, with cables slung
   // across the avenue and along it.
-  const bunting: [Point, Point][] = [];
+  const cables: [Point, Point][] = [];
   for (let row = 0; row <= rows; row++) {
     const y = FIRST_ROW_Y - 1 + row * ROW_SPACING;
     const left = { x: AVENUE_X - 1, y };
     const right = { x: AVENUE_X + 2, y };
-    add('bunting-pole', left.x, left.y);
-    add('bunting-pole', right.x, right.y);
-    bunting.push([left, right]);
+    add('cable-pole', left.x, left.y);
+    add('cable-pole', right.x, right.y);
+    cables.push([left, right]);
     if (row > 0) {
-      bunting.push([{ x: left.x, y: y - ROW_SPACING }, left]);
-      bunting.push([{ x: right.x, y: y - ROW_SPACING }, right]);
+      cables.push([{ x: left.x, y: y - ROW_SPACING }, left]);
+      cables.push([{ x: right.x, y: y - ROW_SPACING }, right]);
     }
   }
 
-  // Beside the booths: wagons and carts on the left, a tent and carts on the right.
+  // Beside the booths: stalls and carts on the left, a clinic and carts on the right.
   const side = FIRST_ROW_Y;
-  // A billboard for AI DevCon London, rising above the peaked tent on the right.
+  // A billboard for AI DevCon London, rising above the clinic on the right.
   add('billboard', 19, side - 1, 3, 1);
-  add('wagon', 2, side, 3, 1, 0);
-  add('wagon', 2, side + 2, 3, 1, 1);
-  add('cart', 6, side, 1, 1, 0);
-  add('bench', 5, side + 3);
-  add('balloons', 1, side + 4);
-  add('planter', 6, side + 5);
-  add('peaked-tent', 18, side, 4, 3, 1);
-  add('cart', 17, side + 4, 1, 1, 1);
-  add('cart', 21, side + 4, 1, 1, 2);
-  add('bench', 19, side + 5);
+  add('stall', 2, side, 3, 1, 0);
+  add('stall', 2, side + 2, 3, 1, 1);
+  add('noodle-cart', 6, side, 1, 1, 0);
+  add('crates', 5, side + 3);
+  add('lamp', 1, side + 4);
+  add('vending-machine', 6, side + 5);
+  add('clinic', 18, side, 4, 3, 1);
+  add('noodle-cart', 17, side + 4, 1, 1, 1);
+  add('noodle-cart', 21, side + 4, 1, 1, 2);
+  add('crates', 19, side + 5);
   // Each extra row of booths gets a little more scenery beside it.
   for (let band = 2; band < rows; band++) {
     const y = side + band * ROW_SPACING;
-    add('planter', 2, y);
-    add('bench', 4, y + 1);
-    add('balloons', 6, y + 2);
-    add('cart', 18, y + 1, 1, 1, band % CART_KINDS.length);
-    add('planter', 21, y);
-    add('bench', 20, y + 2);
+    add('vending-machine', 2, y);
+    add('crates', 4, y + 1);
+    add('lamp', 6, y + 2);
+    add('noodle-cart', 18, y + 1, 1, 1, band % CART_KINDS.length);
+    add('vending-machine', 21, y);
+    add('crates', 20, y + 2);
   }
 
   // By the gate.
-  add('round-tent', 2, entrance, 4, 4, 2);
-  add('cart', 7, entrance + 1, 1, 1, 3);
-  add('ticket-booth', AVENUE_X - 2, height - 2);
-  add('carousel', 17, entrance, 4, 4);
-  add('balloons', 22, entrance + 4);
-  add('planter', 15, entrance);
-  add('planter', 1, height - 2);
+  add('tower', 2, entrance, 4, 4, 2);
+  add('noodle-cart', 7, entrance + 1, 1, 1, 3);
+  add('checkpoint', AVENUE_X - 2, height - 2);
+  add('arcade', 17, entrance, 4, 4);
+  add('lamp', 22, entrance + 4);
+  add('vending-machine', 15, entrance);
+  add('vending-machine', 1, height - 2);
 
   return {
     width,
@@ -221,7 +221,7 @@ export function layoutMidway(gameIds: readonly string[]): MidwayMap {
     paths,
     booths,
     props,
-    bunting,
+    cables,
     avenueX: AVENUE_X,
     // Just inside the gate, off to the side so the arch doesn't hide the player.
     spawn: { x: AVENUE_X + 3.5, y: height - 3 },
@@ -480,7 +480,7 @@ export function strollTiles(map: MidwayMap): Point[] {
   const tiles: Point[] = [];
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
-      if (map.ground[y * map.width + x] !== 'grass' && !isBlocked(map, x, y)) tiles.push({ x, y });
+      if (map.ground[y * map.width + x] !== 'lot' && !isBlocked(map, x, y)) tiles.push({ x, y });
     }
   }
   return tiles;

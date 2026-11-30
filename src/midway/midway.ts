@@ -5,14 +5,15 @@ import {
   boothBounds,
   drawArch,
   drawBooth,
-  drawBunting,
-  drawCloud,
+  drawCables,
   drawEvening,
   drawFloaters,
-  drawFrontHedge,
   drawField,
+  drawFrontWall,
   drawGroundLayer,
   drawProp,
+  drawRain,
+  drawSmog,
   drawWalker,
   groundBounds,
   HORIZON,
@@ -21,7 +22,7 @@ import {
   propBounds,
   visitorLook,
   type Box,
-  type Cloud,
+  type Smog,
   type Floater,
   type GroundLayer,
 } from './render';
@@ -100,7 +101,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   ];
   const strolls = strollTiles(map);
   const visitors = createVisitors(map, 9, Math.random);
-  const clouds: Cloud[] = Array.from({ length: 9 }, (_, i) => ({
+  const smog: Smog[] = Array.from({ length: 9 }, (_, i) => ({
     x: i / 9 + Math.random() * 0.08,
     y: Math.random(),
     size: 0.7 + Math.random() * 0.6,
@@ -232,7 +233,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
         x: p.x,
         y: p.y - 24,
         age: 0,
-        color: palette.balloons[Math.floor(Math.random() * palette.balloons.length)],
+        color: palette.neons[Math.floor(Math.random() * palette.neons.length)],
       });
     }
     for (const f of floaters) {
@@ -262,7 +263,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
   };
 
   const draw = (t: number) => {
-    // The sky, and clouds drifting slowly behind the midway.
+    // The night sky, and smog drifting slowly over the city.
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const horizon = (HORIZON - camera.y) * zoom;
     const sky = ctx.createLinearGradient(0, horizon - 260 * zoom, 0, horizon);
@@ -273,13 +274,12 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
 
     ctx.setTransform(dpr * zoom, 0, 0, dpr * zoom, 0, 0);
     const span = view.w + 200;
-    for (const cloud of clouds) {
+    for (const bank of smog) {
       const x =
-        ((((cloud.x * span - camera.x * 0.3 + (calm ? 0 : t * cloud.speed)) % span) + span) %
-          span) -
+        ((((bank.x * span - camera.x * 0.3 + (calm ? 0 : t * bank.speed)) % span) + span) % span) -
         100;
-      const y = HORIZON - camera.y - 50 - cloud.y * 100;
-      drawCloud(ctx, x, y, cloud.size);
+      const y = HORIZON - camera.y - 50 - bank.y * 100;
+      drawSmog(ctx, x, y, bank.size);
     }
 
     // Snap the camera to whole device pixels so the pre-drawn ground stays crisp.
@@ -374,11 +374,12 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
       .sort((a, b) => a.depth - b.depth)
       .forEach((d) => d.draw());
 
-    drawFrontHedge(ctx, map);
+    drawFrontWall(ctx, map);
     if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
-    drawBunting(ctx, map, t, visible);
+    drawCables(ctx, map, t, visible);
     drawFloaters(ctx, floaters);
     drawEvening(ctx, canvas.width, canvas.height);
+    if (!calm) drawRain(ctx, visible, t);
 
     // The prompt over the booth in reach, at full resolution.
     if (inReach?.gameId) {
