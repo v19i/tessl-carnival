@@ -184,6 +184,20 @@ export function reportScore(state: FlatlineState, record: (score: number) => voi
   return true;
 }
 
+/**
+ * The player enters one fragment, and the run's score is recorded at once if that input ended it.
+ * Recording here, not on the next frame, means a restart or teardown straight after cannot lose it.
+ */
+export function enter(
+  state: FlatlineState,
+  shape: Shape,
+  record: (score: number) => void,
+): PressResult {
+  const result = press(state, shape);
+  reportScore(state, record);
+  return result;
+}
+
 /** The fragment on screen right now, or undefined between fragments. */
 export function visibleFragment(state: FlatlineState): Fragment | undefined {
   if (state.phase !== 'showing' || state.timer >= SHOW_TIME) return undefined;
@@ -436,6 +450,7 @@ export const flatline: CarnivalGame = {
 
     const newSeed = () => Math.floor(Math.random() * 2 ** 32);
     let state = createState(newSeed());
+    const record = (score: number) => recordScore(flatline.id, score);
     const restart = () => {
       state = createState(newSeed());
     };
@@ -447,7 +462,7 @@ export const flatline: CarnivalGame = {
         ((event.clientX - rect.left) / rect.width) * WIDTH,
         ((event.clientY - rect.top) / rect.height) * HEIGHT,
       );
-      if (shape) press(state, shape);
+      if (shape) enter(state, shape, record);
     };
     const onKey = (event: KeyboardEvent) => {
       if (state.phase === 'over') {
@@ -455,7 +470,7 @@ export const flatline: CarnivalGame = {
         return;
       }
       const shape = shapeForKey(event.key);
-      if (shape) press(state, shape);
+      if (shape) enter(state, shape, record);
     };
     canvas.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey);
@@ -466,7 +481,6 @@ export const flatline: CarnivalGame = {
       const dt = Math.min((time - last) / 1000, 0.05);
       last = time;
       step(state, dt);
-      reportScore(state, (score) => recordScore(flatline.id, score));
       draw(ctx, state);
       frame = requestAnimationFrame(loop);
     };

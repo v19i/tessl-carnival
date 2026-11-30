@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordScore } from '../../carnival';
 import {
   FEEDBACK_TIME,
   GAP_TIME,
@@ -10,6 +11,7 @@ import {
   accuracy,
   buildRound,
   createState,
+  enter,
   flatline,
   interferenceCount,
   padAt,
@@ -25,6 +27,11 @@ import {
   type FlatlineState,
   type Shape,
 } from './game';
+
+vi.mock('../../carnival', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../carnival')>()),
+  recordScore: vi.fn(),
+}));
 
 /** Plays playback through to the input phase. */
 function finishPlayback(state: FlatlineState) {
@@ -215,6 +222,28 @@ describe('flatline', () => {
     expect(createState(23).scoreRecorded).toBe(false);
   });
 
+  it('records the score on the input that ends the run, without waiting for a frame', () => {
+    const record = vi.fn();
+    const state = createState(29);
+    finishPlayback(state);
+    enterSequence(state);
+    const score = state.score;
+    for (let life = 1; life < START_LIVES; life++) {
+      step(state, FEEDBACK_TIME);
+      finishPlayback(state);
+      expect(enter(state, wrongShape(state), record)).toBe('wrong');
+      expect(record).not.toHaveBeenCalled();
+    }
+    step(state, FEEDBACK_TIME);
+    finishPlayback(state);
+    expect(enter(state, wrongShape(state), record)).toBe('wrong');
+    expect(state.phase).toBe('over');
+    expect(record).toHaveBeenCalledTimes(1);
+    expect(record).toHaveBeenCalledWith(score);
+    expect(enter(state, SHAPES[0], record)).toBe('ignored');
+    expect(record).toHaveBeenCalledTimes(1);
+  });
+
   it('maps keys 1 to 6 and the pads to the six shapes', () => {
     expect(SHAPES.map((_, i) => shapeForKey(String(i + 1)))).toEqual([...SHAPES]);
     expect(shapeForKey('0')).toBeUndefined();
@@ -229,7 +258,110 @@ describe('flatline', () => {
 });
 
 describe('flatline start', () => {
-  afterEach(() => vi.unstubAllGlobals());
+  beforeEach(() => vi.mocked(recordScore).mockClear());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /**
+   * Starts the game with stubbed browser globals. It mirrors the game's state in `shadow`,
+   * from the same seed and the same frame times, so a test knows which key is wrong.
+   */
+  function startWithFakes() {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const fakeTarget = {
+      addEventListener: vi.fn((type: string, fn: (event: unknown) => void) =>
+        listeners.set(type, fn),
+      ),
+      removeEventListener: vi.fn((type: string, fn: unknown) => {
+        if (listeners.get(type) === fn) listeners.delete(type);
+      }),
+    };
+    const ctx = new Proxy({}, { get: () => () => undefined, set: () => true });
+    const canvas = {
+      ...fakeTarget,
+      getContext: () => ctx,
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 500 }),
+    } as unknown as HTMLCanvasElement;
+    vi.stubGlobal('window', fakeTarget);
+    let frame: FrameRequestCallback = () => undefined;
+    vi.stubGlobal(
+      'requestAnimationFrame',
+      vi.fn((fn: FrameRequestCallback) => {
+        frame = fn;
+        return 1;
+      }),
+    );
+    vi.stubGlobal('cancelAnimationFrame', vi.fn());
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    const shadow = createState(0);
+    let time = 0;
+    const stop = flatline.start(canvas);
+    const advance = (seconds: number) => {
+      for (let t = 0; t < seconds; t += 0.05) {
+        time += 50;
+        frame(time);
+        step(shadow, 0.05);
+      }
+    };
+    const key = (key: string) => listeners.get('keydown')!({ key });
+    const pressWrong = () => {
+      const shape = wrongShape(shadow);
+      press(shadow, shape);
+      key(String(SHAPES.indexOf(shape) + 1));
+    };
+    const toInput = () => {
+      for (let frames = 0; shadow.phase !== 'input' && frames < 1000; frames++) advance(0.05);
+      expect(shadow.phase).toBe('input');
+    };
+    /** Restores one sequence, then plays to the final wrong key, with no frame after it. */
+    const loseRun = () => {
+      toInput();
+      for (const shape of [...shadow.sequence]) {
+        press(shadow, shape);
+        key(String(SHAPES.indexOf(shape) + 1));
+      }
+      for (let life = 0; life < START_LIVES; life++) {
+        toInput();
+        pressWrong();
+      }
+      expect(shadow.phase).toBe('over');
+      return shadow.score;
+    };
+    return { stop, advance, key, loseRun };
+  }
+
+  it('keeps a finished score when Enter restarts straight after the last wrong key', () => {
+    const game = startWithFakes();
+    const score = game.loseRun();
+    expect(score).toBeGreaterThan(0);
+    game.key('Enter');
+    expect(recordScore).toHaveBeenCalledTimes(1);
+    expect(recordScore).toHaveBeenCalledWith('flatline', score);
+    game.advance(1);
+    game.stop();
+    expect(recordScore).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a finished score when stopped straight after the last wrong key', () => {
+    const game = startWithFakes();
+    const score = game.loseRun();
+    game.stop();
+    expect(recordScore).toHaveBeenCalledTimes(1);
+    expect(recordScore).toHaveBeenCalledWith('flatline', score);
+  });
+
+  it('records a finished run once, however long the game over screen stays up', () => {
+    const game = startWithFakes();
+    game.loseRun();
+    game.advance(2);
+    game.key('1');
+    game.stop();
+    expect(recordScore).toHaveBeenCalledTimes(1);
+  });
 
   it('removes its listeners and cancels its frame when stopped', () => {
     const listeners = new Map<string, unknown>();

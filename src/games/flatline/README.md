@@ -28,12 +28,14 @@ failing. Rebuild the memory one sequence of fragments at a time.
   inputs that were right) and how much of the memory is reconstructed: 10%
   for each restored sequence, up to 100%.
 - Your final score is saved to the carnival's score board once, when the run
-  ends.
+  ends: on the input that loses the last life, so restarting or leaving straight
+  away keeps it.
 
 ## Files
 
 - `game.ts`: the game logic (`createState`, `buildRound`, `step`, `press`,
-  `scoreForSequence`, `accuracy`, `reconstruction`, `reportScore`) and the
+  `enter`, `scoreForSequence`, `accuracy`, `reconstruction`, `reportScore`) and the
   `flatline` entry, the default export the midway finds. Sequences come from a
   seeded generator, so the same seed always plays the same run.
-- `game.test.ts`: tests for the game logic and for cleanup when the game stops.
+- `game.test.ts`: tests for the game logic, for cleanup when the game stops,
+  and for the score surviving a restart or stop straight after the run ends.
