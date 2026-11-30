@@ -6,6 +6,7 @@ while hostile ICE roams the space you haven't claimed yet.
 ## How to play
 
 - Move with the arrow keys or WASD. You start on the matrix's safe perimeter.
+  If the window loses focus, the runner stops and waits for a fresh key press.
 - On safe ground you can walk any edge where claimed ground meets open space.
   You can't walk through the middle of claimed ground.
 - Step off the edge into open space to start a trace. Get back to safe ground to
@@ -13,7 +14,7 @@ while hostile ICE roams the space you haven't claimed yet.
 - While tracing you can't cross your own trace or double back over it. A move
   onto your trace is blocked.
 - The ICE (red wireframe triangles) bounces around open space and off claimed
-  ground. If it touches your trace, or you while you're tracing, the trace is cut:
+  ground. If it touches your trace, even passing over it between frames, or you while you're tracing, the trace is cut:
   you lose a life, the trace is wiped and you go back to where it started. ICE can't
   touch you on safe ground.
 - Claim 75% of the matrix to clear the level. The next level starts with a fresh

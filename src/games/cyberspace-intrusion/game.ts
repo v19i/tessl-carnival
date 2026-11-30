@@ -285,14 +285,18 @@ export function movePlayer(state: IntrusionState, direction: Direction): boolean
   return true;
 }
 
-/** ICE severs the trace when it touches a trace cell or the runner out in unclaimed space. */
-export function iceHitsTrace(state: IntrusionState): boolean {
+/**
+ * ICE severs the trace when it touches a trace cell or the runner out in unclaimed
+ * space: where it is now, or any cell in `swept`, the cells it crossed on its way.
+ */
+export function iceHitsTrace(state: IntrusionState, swept: Point[] = []): boolean {
   if (state.trace.length === 0) return false;
-  return state.ice.some((ice) => {
-    const x = Math.floor(ice.x);
-    const y = Math.floor(ice.y);
-    return cellAt(state, x, y) === TRACE || (x === state.player.x && y === state.player.y);
-  });
+  const hits = ({ x, y }: Point) =>
+    cellAt(state, x, y) === TRACE || (x === state.player.x && y === state.player.y);
+  return (
+    swept.some(hits) ||
+    state.ice.some((ice) => hits({ x: Math.floor(ice.x), y: Math.floor(ice.y) }))
+  );
 }
 
 /** Loses a life: the trace is wiped and the runner goes back to where it left safe ground. */
@@ -316,20 +320,40 @@ export function takeFinishedScore(state: IntrusionState): number | null {
   return state.score;
 }
 
-/** ICE moves through unclaimed space and traces, and bounces off claimed ground. */
-export function moveIce(state: IntrusionState, dt: number): void {
+/** The cell numbers from `from` to `to`, both included, in either order. */
+function cellsBetween(from: number, to: number): number[] {
+  const cells: number[] = [];
+  const stepBy = to >= from ? 1 : -1;
+  for (let c = from; c !== to + stepBy; c += stepBy) cells.push(c);
+  return cells;
+}
+
+/**
+ * ICE moves through unclaimed space and traces, and bounces off claimed ground.
+ * It moves along x, then along y, and returns every cell it crossed doing so,
+ * so a fast or diagonal ICE can't slip across a trace between frames.
+ */
+export function moveIce(state: IntrusionState, dt: number): Point[] {
   const open = (x: number, y: number) => {
     const cell = cellAt(state, Math.floor(x), Math.floor(y));
     return cell === UNCLAIMED || cell === TRACE;
   };
+  const swept: Point[] = [];
   for (const ice of state.ice) {
     const nx = ice.x + ice.vx * dt;
-    if (open(nx, ice.y)) ice.x = nx;
-    else ice.vx = -ice.vx;
+    if (open(nx, ice.y)) {
+      const y = Math.floor(ice.y);
+      for (const x of cellsBetween(Math.floor(ice.x), Math.floor(nx))) swept.push({ x, y });
+      ice.x = nx;
+    } else ice.vx = -ice.vx;
     const ny = ice.y + ice.vy * dt;
-    if (open(ice.x, ny)) ice.y = ny;
-    else ice.vy = -ice.vy;
+    if (open(ice.x, ny)) {
+      const x = Math.floor(ice.x);
+      for (const y of cellsBetween(Math.floor(ice.y), Math.floor(ny))) swept.push({ x, y });
+      ice.y = ny;
+    } else ice.vy = -ice.vy;
   }
+  return swept;
 }
 
 /** Advances the game by `dt` seconds. */
@@ -346,8 +370,42 @@ export function step(state: IntrusionState, dt: number): void {
     }
   }
 
-  moveIce(state, dt);
-  if (iceHitsTrace(state)) loseLife(state);
+  const swept = moveIce(state, dt);
+  if (iceHitsTrace(state, swept)) loseLife(state);
+}
+
+/** Held direction keys, most recent last, so letting go of one falls back to the other. */
+export interface HeldInput {
+  keys: Direction[];
+}
+
+export function createInput(): HeldInput {
+  return { keys: [] };
+}
+
+/** A key went down. A key-repeat is not a fresh press, so it never adds a direction. */
+export function pressDirection(input: HeldInput, direction: Direction, repeat = false): void {
+  if (repeat) return;
+  input.keys = [...input.keys.filter((d) => d !== direction), direction];
+}
+
+export function releaseDirection(input: HeldInput, direction: Direction): void {
+  input.keys = input.keys.filter((d) => d !== direction);
+}
+
+/**
+ * Forgets every held key and stops the runner. Used when the window loses focus,
+ * where a key can be let go without this page hearing it, so moving again takes a
+ * fresh press.
+ */
+export function releaseAll(input: HeldInput, state: IntrusionState): void {
+  input.keys = [];
+  state.direction = null;
+}
+
+/** Points the runner the way of the most recently pressed key still held. */
+export function applyInput(input: HeldInput, state: IntrusionState): void {
+  state.direction = input.keys.at(-1) ?? null;
 }
 
 function cellX(x: number) {
@@ -541,12 +599,11 @@ export const cyberspaceIntrusion: CarnivalGame = {
     canvas.height = HEIGHT;
 
     let state = createState();
-    // Held direction keys, most recent last, so letting go of one falls back to the other.
-    let held: Direction[] = [];
+    let input = createInput();
 
     const restart = () => {
       state = createState();
-      held = [];
+      input = createInput();
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (state.phase === 'over' && (event.key === 'Enter' || event.key === ' ')) {
@@ -557,17 +614,23 @@ export const cyberspaceIntrusion: CarnivalGame = {
       const direction = KEYS[event.key] ?? KEYS[event.key.toLowerCase()];
       if (!direction) return;
       event.preventDefault();
-      held = [...held.filter((d) => d !== direction), direction];
+      pressDirection(input, direction, event.repeat);
     };
     const onKeyUp = (event: KeyboardEvent) => {
       const direction = KEYS[event.key] ?? KEYS[event.key.toLowerCase()];
-      if (direction) held = held.filter((d) => d !== direction);
+      if (direction) releaseDirection(input, direction);
+    };
+    const onBlur = () => releaseAll(input, state);
+    const onVisibility = () => {
+      if (document.hidden) releaseAll(input, state);
     };
     const onDown = () => {
       if (state.phase === 'over') restart();
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibility);
     canvas.addEventListener('pointerdown', onDown);
 
     let frame = 0;
@@ -576,7 +639,7 @@ export const cyberspaceIntrusion: CarnivalGame = {
       // Cap the step so a background tab doesn't teleport everything.
       const dt = Math.min((time - last) / 1000, 0.05);
       last = time;
-      state.direction = held.at(-1) ?? null;
+      applyInput(input, state);
       step(state, dt);
       const finished = takeFinishedScore(state);
       if (finished !== null) recordScore(cyberspaceIntrusion.id, finished);
@@ -589,6 +652,8 @@ export const cyberspaceIntrusion: CarnivalGame = {
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibility);
       canvas.removeEventListener('pointerdown', onDown);
     };
   },

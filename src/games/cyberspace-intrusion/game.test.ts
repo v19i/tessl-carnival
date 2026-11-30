@@ -6,14 +6,19 @@ import game, {
   PLAYER_STEP,
   TRACE,
   UNCLAIMED,
+  applyInput,
   cellAt,
   claimedPercent,
+  createInput,
   createState,
   iceHitsTrace,
   isSafeEdge,
   loseLife,
   moveIce,
   movePlayer,
+  pressDirection,
+  releaseAll,
+  releaseDirection,
   scoreForCapture,
   spawnIce,
   step,
@@ -119,6 +124,45 @@ describe('cyberspace intrusion', () => {
     expect(cellAt(state, 5, 4)).toBe(UNCLAIMED);
   });
 
+  it('severs the trace when diagonal ICE crosses a trace cell between frames', () => {
+    // A vertical trace from the top edge down to (11, 10). The level-one ICE moves
+    // along x into (11, 10), then along y out to open (11, 11), all in one frame.
+    const [{ vx, vy }] = spawnIce(1);
+    const state = createState({ cols: 20, rows: 16, ice: [{ x: 10.9, y: 10.9, vx, vy }] });
+    state.player = { x: 11, y: 0 };
+    moves(state, 'down', 10);
+    expect(state.player).toEqual({ x: 11, y: 10 });
+    expect(iceHitsTrace(state)).toBe(false);
+
+    step(state, 0.05);
+    expect(state.lives).toBe(LIVES - 1);
+    expect(state.trace).toHaveLength(0);
+    expect(cellAt(state, 11, 10)).toBe(UNCLAIMED);
+  });
+
+  it('severs the trace when ICE passes over a trace cell within one axis move', () => {
+    const state = small([{ x: 2.5, y: 3.5, vx: 20, vy: 0 }]);
+    moves(state, 'left', 2);
+    moves(state, 'up', 5);
+    expect(cellAt(state, 3, 3)).toBe(TRACE);
+
+    // From (2, 3) to (4, 3) in one step, ending past the trace.
+    step(state, 0.1);
+    expect(state.ice[0].x).toBeCloseTo(4.5);
+    expect(state.lives).toBe(LIVES - 1);
+  });
+
+  it('reports every cell ICE crosses', () => {
+    const state = small([{ x: 2.5, y: 2.5, vx: 20, vy: 10 }]);
+    expect(moveIce(state, 0.1)).toEqual([
+      { x: 2, y: 2 },
+      { x: 3, y: 2 },
+      { x: 4, y: 2 },
+      { x: 4, y: 2 },
+      { x: 4, y: 3 },
+    ]);
+  });
+
   it('cannot hurt the runner on safe ground', () => {
     const state = small([still(5, 6)]);
     expect(iceHitsTrace(state)).toBe(false);
@@ -140,6 +184,39 @@ describe('cyberspace intrusion', () => {
     state.direction = 'left';
     step(state, PLAYER_STEP * 2);
     expect(state.player).toEqual({ x: 3, y: 7 });
+  });
+
+  it('falls back to the other held key when one is let go', () => {
+    const state = small([still(7, 3)]);
+    const input = createInput();
+    pressDirection(input, 'left');
+    pressDirection(input, 'up');
+    applyInput(input, state);
+    expect(state.direction).toBe('up');
+    releaseDirection(input, 'up');
+    applyInput(input, state);
+    expect(state.direction).toBe('left');
+  });
+
+  it('stops the runner when focus is lost until a key is pressed again', () => {
+    const state = small([still(7, 3)]);
+    const input = createInput();
+    pressDirection(input, 'left');
+    applyInput(input, state);
+    releaseAll(input, state);
+    expect(state.direction).toBeNull();
+
+    // A held key's auto-repeat is not a fresh press.
+    pressDirection(input, 'left', true);
+    applyInput(input, state);
+    step(state, PLAYER_STEP * 2);
+    expect(state.direction).toBeNull();
+    expect(state.player).toEqual({ x: 5, y: 7 });
+
+    pressDirection(input, 'left');
+    applyInput(input, state);
+    step(state, PLAYER_STEP);
+    expect(state.player).toEqual({ x: 4, y: 7 });
   });
 
   it('advances a level once the target percentage is claimed', () => {
