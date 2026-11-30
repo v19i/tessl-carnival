@@ -3,16 +3,23 @@ import { theme } from '../carnival';
 const { colors } = theme;
 
 /**
- * The midway map's daytime palette. Tent reds, creams and golds come from the
- * carnival theme; the sky, grass, paths and other scenery shades only the map
- * uses live here.
+ * The midway map's early-evening palette. Tent reds, creams and golds come
+ * from the carnival theme; the sky, grass, paths and other scenery shades only
+ * the map uses live here.
  */
 export const palette = {
-  sky: '#38b4e6',
-  skyHigh: '#1f9bd6',
-  cloud: '#bfeafc',
-  cloudShade: '#94d8f4',
+  sky: '#f2915f',
+  skyHigh: '#3a2470',
+  cloud: '#f6b3a4',
+  cloudShade: '#c9809a',
   haze: '#5fc3b8',
+  /** Laid over the whole midway once it's drawn, so the evening reaches everything. */
+  dusk: 'rgba(52, 26, 104, 0.34)',
+  /** A lit bulb, and the soft light round it. */
+  bulb: '#fff3b0',
+  halo: 'rgba(255, 214, 120, 0.3)',
+  neonPink: '#ff4fd8',
+  neonBlue: '#5ef2ff',
 
   grass: '#a5c43a',
   grassDark: '#8aab2a',

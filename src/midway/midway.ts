@@ -7,6 +7,7 @@ import {
   drawBooth,
   drawBunting,
   drawCloud,
+  drawEvening,
   drawFloaters,
   drawFrontHedge,
   drawField,
@@ -377,6 +378,7 @@ export function startMidway(canvas: HTMLCanvasElement, options: MidwayOptions): 
     if (onScreen(archBounds(map))) faded(archBounds(map), Infinity, () => drawArch(ctx, map, t));
     drawBunting(ctx, map, t, visible);
     drawFloaters(ctx, floaters);
+    drawEvening(ctx, canvas.width, canvas.height);
 
     // The prompt over the booth in reach, at full resolution.
     if (inReach?.gameId) {
