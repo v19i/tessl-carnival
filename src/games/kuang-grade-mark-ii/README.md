@@ -5,16 +5,19 @@ your deflection bar and break every block to get to the next layer.
 
 ## How to play
 
-- Move the bar with the left and right arrow keys or `A` and `D`. With a mouse,
+- Move the bar with the left and right arrow keys or `A` and `D`. If the game
+  loses focus while you hold a key, the bar stops. With a mouse,
   the bar follows the pointer; on a touch screen, drag along the game.
 - Press `Space` or `Enter`, or click or tap, to launch the projectile off the bar.
 - Where the projectile lands on the bar sets its angle: the centre sends it
   straight up, the ends send it off at up to 60 degrees.
 - Missing the projectile costs one point of neural integrity. You start with 3,
   and the round ends when they're gone.
-- Break every block to clear the layer. The next layer has more rows, tougher
-  ICE and a faster projectile (300 px/s on layer 1, 45 px/s more per layer, up
-  to 720 px/s).
+- Break every block to clear the layer. Layer 1 has 4 rows of ICE, and each
+  layer after it has one more, up to 7 rows from layer 4. The ICE gets tougher
+  up to layer 3 (see below), and from layer 4 on every layer has the same
+  blocks. The projectile keeps getting faster for longer: 300 px/s on layer 1,
+  45 px/s more per layer, up to 720 px/s from layer 11.
 - On the game over screen, press `Space` or tap to play again.
 
 ## ICE

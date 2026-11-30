@@ -9,6 +9,7 @@ import {
   INTEGRITY,
   MAX_BOUNCE_ANGLE,
   MAX_SPEED,
+  MAX_SUBSTEP,
   PADDLE,
   SLOW_FACTOR,
   WIDE_FACTOR,
@@ -18,8 +19,11 @@ import {
   launch,
   movePaddleTo,
   paddleWidth,
+  pressKey,
   projectileSpeed,
   reflectOffPaddle,
+  releaseAllKeys,
+  releaseKey,
   step,
   takeFinalScore,
   type Block,
@@ -62,6 +66,16 @@ describe('kuang grade mark ii', () => {
     expect(state.phase).toBe('playing');
     expect(state.projectile.dy).toBeLessThan(0);
     expect(launch(state)).toBe(false);
+  });
+
+  it('launches from where the bar is now, even before a step moves the projectile', () => {
+    const state = createState();
+    movePaddleTo(state, 100);
+    expect(launch(state)).toBe(true);
+    expect(state.projectile.x).toBe(100);
+    expect(state.projectile.y).toBeLessThan(PADDLE.y);
+    step(state, 0.01);
+    expect(Math.abs(state.projectile.x - 100)).toBeLessThan(MAX_SUBSTEP);
   });
 
   it('has more and tougher ICE on deeper layers', () => {
@@ -205,12 +219,33 @@ describe('kuang grade mark ii', () => {
     it('moves the bar with the keys', () => {
       const state = createState();
       const start = state.paddleX;
-      state.input.right = true;
+      pressKey(state, 'ArrowRight', 'right');
       step(state, 0.1);
       expect(state.paddleX).toBeCloseTo(start + PADDLE.speed * 0.1);
-      state.input = { left: true, right: false };
+      releaseKey(state, 'ArrowRight');
+      pressKey(state, 'KeyA', 'left');
       step(state, 0.1);
       expect(state.paddleX).toBeCloseTo(start);
+    });
+
+    it('keeps moving while one alias is held after another is released', () => {
+      const state = createState();
+      const start = state.paddleX;
+      pressKey(state, 'ArrowLeft', 'left');
+      pressKey(state, 'KeyA', 'left');
+      releaseKey(state, 'KeyA');
+      step(state, 0.1);
+      expect(state.paddleX).toBeCloseTo(start - PADDLE.speed * 0.1);
+    });
+
+    it('stops the bar when every key is let go, as on losing focus', () => {
+      const state = createState();
+      pressKey(state, 'ArrowRight', 'right');
+      pressKey(state, 'KeyA', 'left');
+      releaseAllKeys(state);
+      const before = state.paddleX;
+      step(state, 0.1);
+      expect(state.paddleX).toBe(before);
     });
   });
 

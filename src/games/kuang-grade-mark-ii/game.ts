@@ -24,6 +24,8 @@ const COLUMNS = 10;
 const GRID = { top: 70, side: 40, gap: 6, height: 20 } as const;
 const BLOCK_WIDTH = (WIDTH - GRID.side * 2 - GRID.gap * (COLUMNS - 1)) / COLUMNS;
 
+export type Direction = 'left' | 'right';
+
 export type BlockKind = 'standard' | 'armored' | 'black' | 'widen' | 'slow';
 
 /** How many hits each kind of ICE takes to break. */
@@ -67,7 +69,11 @@ export interface KuangState {
   effects: Effects;
   integrity: number;
   score: number;
-  input: { left: boolean; right: boolean };
+  /**
+   * The movement keys held down, by physical key, so releasing one alias (such
+   * as A) doesn't cancel another that is still held (such as the left arrow).
+   */
+  held: Map<string, Direction>;
   /** `ready`: the projectile sits on the bar until it is launched. */
   phase: 'ready' | 'playing' | 'over';
   scoreRecorded: boolean;
@@ -114,7 +120,7 @@ export function createState(): KuangState {
     effects: { wide: 0, slow: 0 },
     integrity: INTEGRITY,
     score: 0,
-    input: { left: false, right: false },
+    held: new Map(),
     phase: 'ready',
     scoreRecorded: false,
   };
@@ -136,14 +142,38 @@ export function movePaddleTo(state: KuangState, x: number): void {
   state.paddleX = Math.min(Math.max(x, half), WIDTH - half);
 }
 
-/** Sends the projectile up off the bar. Returns false if it was already moving. */
+/**
+ * Sends the projectile up off the bar from where the bar is now. Returns false
+ * if it was already moving.
+ */
 export function launch(state: KuangState): boolean {
   if (state.phase !== 'ready') return false;
+  state.projectile = restingProjectile(state.paddleX);
   const angle = Math.PI / 9;
   state.projectile.dx = Math.sin(angle);
   state.projectile.dy = -Math.cos(angle);
   state.phase = 'playing';
   return true;
+}
+
+/** Starts moving the bar while the physical key `key` is held. */
+export function pressKey(state: KuangState, key: string, direction: Direction): void {
+  state.held.set(key, direction);
+}
+
+/** Stops the movement the physical key `key` started, if any. */
+export function releaseKey(state: KuangState, key: string): void {
+  state.held.delete(key);
+}
+
+/** Lets go of every movement key, for when the game can no longer hear the keys come up. */
+export function releaseAllKeys(state: KuangState): void {
+  state.held.clear();
+}
+
+function heldDirection(state: KuangState): number {
+  const directions = [...state.held.values()];
+  return Number(directions.includes('right')) - Number(directions.includes('left'));
 }
 
 /**
@@ -269,7 +299,7 @@ export function step(state: KuangState, dt: number): void {
   state.effects.wide = Math.max(0, state.effects.wide - dt);
   state.effects.slow = Math.max(0, state.effects.slow - dt);
 
-  const direction = Number(state.input.right) - Number(state.input.left);
+  const direction = heldDirection(state);
   movePaddleTo(state, state.paddleX + direction * PADDLE.speed * dt);
 
   if (state.phase === 'ready') {
@@ -459,17 +489,21 @@ export const kuangGradeMarkII: CarnivalGame = {
       else launch(state);
     };
 
+    // The physical key, so it comes up as the same key even if Shift changed `event.key`.
+    const physicalKey = (event: KeyboardEvent) => event.code || event.key;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (LEFT_KEYS.includes(event.key)) state.input.left = true;
-      else if (RIGHT_KEYS.includes(event.key)) state.input.right = true;
+      if (LEFT_KEYS.includes(event.key)) pressKey(state, physicalKey(event), 'left');
+      else if (RIGHT_KEYS.includes(event.key)) pressKey(state, physicalKey(event), 'right');
       else if (ACTION_KEYS.includes(event.key)) {
         if (!event.repeat) act();
       } else return;
       event.preventDefault();
     };
-    const onKeyUp = (event: KeyboardEvent) => {
-      if (LEFT_KEYS.includes(event.key)) state.input.left = false;
-      if (RIGHT_KEYS.includes(event.key)) state.input.right = false;
+    const onKeyUp = (event: KeyboardEvent) => releaseKey(state, physicalKey(event));
+    // A key let go in another window never sends keyup here.
+    const onBlur = () => releaseAllKeys(state);
+    const onVisibilityChange = () => {
+      if (document.hidden) releaseAllKeys(state);
     };
     const toCanvasX = (event: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
@@ -486,6 +520,8 @@ export const kuangGradeMarkII: CarnivalGame = {
     };
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     canvas.addEventListener('pointermove', onPointerMove);
     canvas.addEventListener('pointerdown', onPointerDown);
 
@@ -507,6 +543,8 @@ export const kuangGradeMarkII: CarnivalGame = {
       cancelAnimationFrame(frame);
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.style.touchAction = touchAction;
