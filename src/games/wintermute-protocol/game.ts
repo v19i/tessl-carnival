@@ -340,6 +340,14 @@ export const wintermuteProtocol: CarnivalGame = {
       state = createState();
       scoreRecorded = false;
     };
+    // Record as soon as an input ends the round, so a quick restart or leaving
+    // the booth before the next frame cannot lose the score.
+    const recordIfFinished = () => {
+      if (state.phase !== 'playing' && !scoreRecorded) {
+        recordScore(wintermuteProtocol.id, state.score);
+        scoreRecorded = true;
+      }
+    };
     const onDown = (event: PointerEvent) => {
       if (state.phase !== 'playing') return restart();
       const rect = canvas.getBoundingClientRect();
@@ -347,26 +355,24 @@ export const wintermuteProtocol: CarnivalGame = {
       const y = ((event.clientY - rect.top) / rect.height) * HEIGHT;
       const button = buttonAt(x, y);
       if (button) pressButton(state, button.action);
+      recordIfFinished();
     };
     const onKey = (event: KeyboardEvent) => {
       const action = actionForKey(event.key);
       if (!action) return;
       event.preventDefault();
       if (state.phase !== 'playing') {
-        if (action.kind === 'send') restart();
+        if (action.kind === 'send' && !event.repeat) restart();
         return;
       }
       pressButton(state, action);
+      recordIfFinished();
     };
     canvas.addEventListener('pointerdown', onDown);
     window.addEventListener('keydown', onKey);
 
     let frame = 0;
     const loop = () => {
-      if (state.phase !== 'playing' && !scoreRecorded) {
-        recordScore(wintermuteProtocol.id, state.score);
-        scoreRecorded = true;
-      }
       draw(ctx, state);
       frame = requestAnimationFrame(loop);
     };
