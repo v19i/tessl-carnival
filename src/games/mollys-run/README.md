@@ -10,10 +10,10 @@ cartridge from the vault and reach the exit without being seen.
 - Press Shift or Space to fire your **reflex sprint** augmentation: you move
   1.8 times as fast for 3 seconds, then it takes 10 seconds to recharge. The HUD
   shows when it is ready.
-- Grab the gold **data cartridge** in the vault, the narrow room in the middle of
+- Grab the amber **data cartridge** in the vault, the narrow room in the middle of
   the north wing, then reach the **EXIT** in the south-west corner. The exit does
-  nothing until you have the cartridge.
-- Blue **data shards** are optional and worth extra points.
+  nothing until you have the cartridge, and its outline turns green once you do.
+- Green **data shards** are optional and worth extra points.
 - Press Enter or click on the end screen to run it again.
 
 ## Guards, cameras and alerts

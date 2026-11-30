@@ -479,7 +479,7 @@ function draw(ctx: CanvasRenderingContext2D, state: MollysRunState) {
     }),
   );
 
-  ctx.strokeStyle = state.hasCartridge ? colors.accent : colors.muted;
+  ctx.strokeStyle = state.hasCartridge ? colors.data : colors.muted;
   ctx.lineWidth = 2;
   ctx.strokeRect(state.exit.x - TILE / 2 + 3, state.exit.y - TILE / 2 + 3, TILE - 6, TILE - 6);
   ctx.fillStyle = ctx.strokeStyle;
@@ -490,12 +490,12 @@ function draw(ctx: CanvasRenderingContext2D, state: MollysRunState) {
   for (const w of watchers(state)) drawCone(ctx, state, w);
 
   if (state.cartridge) {
-    ctx.fillStyle = colors.accent;
+    ctx.fillStyle = colors.warning;
     ctx.fillRect(state.cartridge.x - 8, state.cartridge.y - 6, 16, 12);
     ctx.fillStyle = colors.background;
     ctx.fillRect(state.cartridge.x - 4, state.cartridge.y - 2, 8, 4);
   }
-  ctx.fillStyle = colors.water;
+  ctx.fillStyle = colors.data;
   for (const s of state.shards) {
     ctx.beginPath();
     ctx.moveTo(s.x, s.y - 7);
@@ -526,14 +526,14 @@ function draw(ctx: CanvasRenderingContext2D, state: MollysRunState) {
   }
 
   const { player } = state;
-  ctx.fillStyle = state.sprintLeft > 0 ? colors.accent : colors.water;
+  ctx.fillStyle = state.sprintLeft > 0 ? colors.accent : colors.text;
   ctx.globalAlpha = state.grace > 0 ? 0.6 : 1;
   ctx.beginPath();
   ctx.arc(player.x, player.y, PLAYER_RADIUS, 0, Math.PI * 2);
   ctx.fill();
   ctx.globalAlpha = 1;
   if (state.hasCartridge) {
-    ctx.fillStyle = colors.accent;
+    ctx.fillStyle = colors.warning;
     ctx.fillRect(player.x - 4, player.y - 3, 8, 6);
   }
   if (state.suspicion > 0) {
@@ -583,7 +583,7 @@ function draw(ctx: CanvasRenderingContext2D, state: MollysRunState) {
   if (state.phase === 'briefing') {
     drawCentered(ctx, ["Molly's Run"], 110);
     ctx.fillStyle = colors.text;
-    ctx.font = canvasFont('body');
+    ctx.font = canvasFont('small');
     drawCentered(
       ctx,
       [
