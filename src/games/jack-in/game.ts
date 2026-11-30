@@ -176,34 +176,65 @@ export function resolveCell(state: JackInState, cell: Cell): void {
   }
 }
 
-/** Advances the game by `dt` seconds. */
+/**
+ * The longest stretch `step` simulates at once. Rows stay at least
+ * MIN_ROW_GAP seconds apart, so at most one spawns in a stretch this short.
+ */
+export const MAX_STEP = 0.05;
+
+/**
+ * Advances the game by `dt` seconds. A long `dt` runs as equal stretches of at
+ * most MAX_STEP, so it plays out the same as many short steps.
+ */
 export function step(state: JackInState, dt: number): void {
+  const count = Math.max(1, Math.ceil(dt / MAX_STEP - 1e-9));
+  for (let i = 0; i < count; i++) advance(state, dt / count);
+}
+
+/** Runs the icebreaker down, dropping the rounding left over from many short steps. */
+function drainIcebreaker(state: JackInState, seconds: number): void {
+  const left = state.icebreaker - seconds;
+  state.icebreaker = left > 1e-9 ? left : 0;
+}
+
+function advance(state: JackInState, dt: number): void {
   state.time += dt;
   if (state.phase !== 'playing') return;
 
   const level = levelAt(state.time);
-  const travel = speedFor(level) * dt;
+  const speed = speedFor(level);
+  const travel = speed * dt;
   state.distance += travel;
   state.sinceSpawn += travel;
-  state.icebreaker = Math.max(0, state.icebreaker - dt);
 
-  for (const row of state.rows) {
-    const before = row.z;
-    row.z -= travel;
-    if (before > 0 && row.z <= 0) {
-      const cell = row.cells[state.lane];
-      resolveCell(state, cell);
-      if (cell !== 'empty') row.cells[state.lane] = 'empty';
-      if (state.integrity === 0) return;
-    }
+  // Resolve the rows that reach you in the order they arrive, running the
+  // icebreaker down only as far as each one.
+  const arriving = state.rows
+    .filter((row) => row.z > 0 && row.z <= travel)
+    .sort((a, b) => a.z - b.z);
+  let elapsed = 0;
+  for (const row of arriving) {
+    const at = row.z / speed;
+    drainIcebreaker(state, at - elapsed);
+    elapsed = at;
+    const cell = row.cells[state.lane];
+    resolveCell(state, cell);
+    if (cell !== 'empty') row.cells[state.lane] = 'empty';
+    if (state.integrity === 0) break;
   }
+  drainIcebreaker(state, dt - elapsed);
+  for (const row of state.rows) row.z -= travel;
+  if (state.phase !== 'playing') return;
   state.rows = state.rows.filter((row) => row.z > -0.1);
 
-  if (state.sinceSpawn >= rowSpacingFor(level)) {
+  const spacing = rowSpacingFor(level);
+  if (state.sinceSpawn >= spacing) {
+    // Carry the distance past the spawn point, so rows stay evenly spaced.
+    const overshoot = Number.isFinite(state.sinceSpawn) ? state.sinceSpawn - spacing : 0;
     const cells = generateRow(state.lastPattern, level, state.random);
     state.lastPattern = [...cells];
-    state.rows.push({ cells, z: SPAWN_Z });
-    state.sinceSpawn = 0;
+    state.rows.push({ cells, z: SPAWN_Z - overshoot });
+    state.sinceSpawn = overshoot;
   }
 }
 
@@ -435,7 +466,7 @@ export const jackIn: CarnivalGame = {
     let last = performance.now();
     const loop = (time: number) => {
       // Cap the step so a background tab doesn't skip rows past you.
-      const dt = Math.min((time - last) / 1000, 0.05);
+      const dt = Math.min((time - last) / 1000, MAX_STEP);
       last = time;
       step(state, dt);
       finishRound(state, recordScore);

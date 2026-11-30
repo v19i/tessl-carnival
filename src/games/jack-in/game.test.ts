@@ -7,6 +7,7 @@ import jackIn, {
   MAX_INTEGRITY,
   MAX_LEVEL,
   MAX_MULTIPLIER,
+  MAX_STEP,
   MIN_ROW_GAP,
   PACKET_POINTS,
   RESTART_DELAY,
@@ -87,7 +88,8 @@ describe('jack in', () => {
   });
 
   it('breaks ICE without damage while an icebreaker runs, then wears off', () => {
-    const state = createState();
+    // Rows from this generator only hold ICE in the far right lane.
+    const state = createState(() => 0.99);
     resolveCell(state, 'packet');
     resolveCell(state, 'breaker');
     expect(state.icebreaker).toBe(ICEBREAKER_TIME);
@@ -118,6 +120,48 @@ describe('jack in', () => {
     state.sinceSpawn = 0;
     step(state, 0.05);
     expect(state.integrity).toBe(MAX_INTEGRITY - 1);
+  });
+
+  it('breaks ICE that arrives before the icebreaker runs out within one step', () => {
+    const state = createState();
+    state.icebreaker = 0.02;
+    // At level 1 this row reaches you 0.01 s into the step.
+    state.rows = [{ cells: ['empty', 'empty', 'ice', 'empty', 'empty'], z: speedFor(1) * 0.01 }];
+    state.sinceSpawn = 0;
+    step(state, 0.05);
+    expect(state.integrity).toBe(MAX_INTEGRITY);
+    expect(state.score).toBe(ICE_BREAK_POINTS);
+    expect(state.icebreaker).toBe(0);
+  });
+
+  it('takes damage from ICE that arrives after the icebreaker runs out within one step', () => {
+    const state = createState();
+    state.icebreaker = 0.01;
+    // At level 1 this row reaches you 0.02 s into the step.
+    state.rows = [{ cells: ['empty', 'empty', 'ice', 'empty', 'empty'], z: speedFor(1) * 0.02 }];
+    state.sinceSpawn = 0;
+    step(state, 0.05);
+    expect(state.integrity).toBe(MAX_INTEGRITY - 1);
+    expect(state.score).toBe(0);
+  });
+
+  it('plays a long step out the same as many short ones', () => {
+    const long = createState(seeded(3));
+    const short = createState(seeded(3));
+    step(long, 5);
+    for (let i = 0; i < 5 / MAX_STEP; i++) step(short, MAX_STEP);
+    const view = (state: typeof long) => ({ ...state, random: undefined });
+    expect(view(long)).toEqual(view(short));
+    expect(long.rows.length).toBeGreaterThan(1);
+  });
+
+  it('keeps rows evenly spaced when a spawn overshoots', () => {
+    const state = createState(() => 0.99);
+    for (let i = 0; i < 400; i++) step(state, 1 / 60);
+    const zs = state.rows.map((row) => row.z);
+    for (let i = 1; i < zs.length; i++) {
+      expect(zs[i] - zs[i - 1]).toBeCloseTo(rowSpacingFor(levelAt(state.time)), 9);
+    }
   });
 
   it('ends the round when integrity reaches zero', () => {
